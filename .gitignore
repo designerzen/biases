@@ -16,3 +16,5 @@ src/assets/*
 *_unused*
 *.lock
 *.log
+.parcel-cach*.7z
+*.zip

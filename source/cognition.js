@@ -1,636 +1,898 @@
-var BIASES = function(){
+/* 
 
-/* Polyfills and utilities */
-var selectAndCopyText = function( element )
-{
-    var range = document.createRange();
-    range.selectNode(element);
-    window.getSelection().addRange(range);
-
-    try {
-        // Now that we've selected the anchor text, execute the copy command
-        var successful = document.execCommand('copy');
-        var msg = successful ? 'successful' : 'unsuccessful';
-        console.log('Copy email command was ' + msg);
-    } catch(err) {
-        console.log('Unable to copy, probably not supported!');
-    }
-
-    // Remove the selections - NOTE: Should use removeRange(range) when it is supported
-    window.getSelection().removeAllRanges();
-};
-
-/*
-
-node.data - the associated data, as specified to the constructor
-node.depth - zero for the root node, and increasing by one for each descendant generation
-node.height - zero for leaf nodes, and the greatest distance from any descendant leaf for internal nodes
-node.parent - the parent node, or null for the root node
-node.children - an array of child nodes, if any; undefined for leaf nodes.
-node.value - the summed value of the node and its descendants; optional, set by node.sum.
+You can use this independently of the WebComponent
 
 */
 
-var
-  // config
-  showNumbers = false,
-  dataFile = "cognition.json",
-  svg = d3.select("svg"),
-  // dimensions +convert to number
-  width = +svg.attr("width"),
-  height = +svg.attr("height"),
-  minSize = 800,
-  textBoxWidth = 60,
-  textBoxHeight = 200,
-  // general spacing
-  padding = 30,
-  // middle of the diagram
-  centerX = width / 2,
-  centerY = height / 2,
-  // radius of overall graph
-  radius = width / 2,
-  // tree radius
-  dataRadius = radius * 0.5,
-  // description distance from centre
-  titleRadius = radius * 0.5,
-  ringRadius = radius * 0.85,
-  bubbleRadius = 8,
-  // each little node circle
-  nodeRadius = "0.2%",
-  // how many degrees around do we draw on the tree
-  coverage = 360 - (30),
-  // cache the DOM elements
-  elements = {},
-  // JSON data
-  loadedData,
-  timings = {
-        duration : {
-            lines:25,
-            circles:500,
-            nodes:400
-        },
-        delay : {
-            lines:15,
-            circles:30,
-            nodes:50
-        }
-  };
+// json, select, tree, hsl, event, hierarchy
+import {json, select, tree, hsl, event, hierarchy} from "d3"
+// import * as d3 from "d3"
 
-    /*
-    ,
-    offset : {
-        lines:240,
-        circles:400,
-        nodes:200
+import { textwrap } from 'd3-textwrap'
+
+// register object
+const d3 = {}
+d3.select = select
+d3.event = event
+d3.hierarchy = hierarchy
+d3.textwrap = textwrap
+
+// Shortcuts that minimimise nicely
+const cos = Math.cos
+const sin = Math.sin
+const pi = Math.PI
+const tau = pi * 2
+
+const selectAndCopyText = text => {
+    if ( navigator.clipboard && text && text.length )
+    {
+        return navigator.clipboard.writeText(text)
+    }else{
+        // do the exec sillyness?
+        return Promise.reject("No")
     }
+}
+
+/* 
+returns a SVG path element that represent a ellipse.
+URL: SVG Circle Arc http://xahlee.info/js/svg_circle_arc.html
+Version 2019-06-19
+*/
+const f_matrix_times = (( [[a,b], [c,d]], [x,y]) => [ a * x + b * y, c * x + d * y])
+const f_rotate_matrix = ((x) => [[cos(x),-sin(x)], [sin(x), cos(x)]])
+const f_vec_add = (([a1, a2], [b1, b2]) => [a1 + b1, a2 + b2])
+
+// startAngle - start angle in radians
+// Δ → angle to sweep, in radian. positive
+const drawRingPath = ( radius = 10, startAngle=0, arcAngle=pi, rotate=0, [cx,cy] = [0,0] ) =>{
+    // constrain to 2π
+    arcAngle = arcAngle % tau
+    const rotMatrix = f_rotate_matrix (rotate)
+    const [sX, sY] = ( f_vec_add ( f_matrix_times ( rotMatrix, [radius * cos(startAngle), radius * sin(startAngle)] ), [cx,cy] ) )
+    const [eX, eY] = ( f_vec_add ( f_matrix_times ( rotMatrix, [radius * cos(startAngle+arcAngle), radius * sin(startAngle+arcAngle)] ), [cx,cy] ) )
+    const fA = ( (  arcAngle > pi ) ? 1 : 0 )
+    const fS = ( (  arcAngle > 0 ) ? 1 : 0 )
+    return `M ${sX} ${sY} A ` + [ radius , radius , rotate / tau * 360, fA, fS, eX, eY ].join(" ")
+}
+
+
+// VISUALISER ========================
+
+const defaultOptions = {
+    // general spacing
+    padding : 30,
+    bubbleRadius : 8,
+    // Realtime options
+    showNumbers : false,
+    // Pacman mouth size
+    mouth:30,
+    // Angle of the entry point
+    angle : 265,
+
+    //colours HSL
+    saturation:0.8,
+    lightness:0.5,
+
+    // timings
+    duration : {
+        lines:15,
+        circles:500,
+        nodes:400
+    },
+    delay : {
+        lines:5,
+        circles:30,
+        nodes:50
+    },
+    textBoxWidth : 60,
+    textBoxHeight : 200,
+    radiuses:{
+        data:0.54,
+        // description distance from centre
+        title:0.54,
+        ring: 0.88
+    }
+}
+
+// Actual export
+const bias = ( 
+    host="svg", 
+    dataFile = "cognition.json", 
+    level=3,
+    options = defaultOptions
+) => {
+
+
+    // before we do *anything* let us check to see we have the
+    // correct dependencies available to hand...
+    // 1. D3
+    if (!d3)
+    {
+        console.error( "D3 is NOT available" )
+        return { error:"Dependencies not met [d3]" }
+    }
+
+
+    // 2. D3.text-wrap
+    if (!d3.textwrap)
+    {
+        console.error("D3.textwrap is NOT available", d3 )
+        return { error:"Dependencies not met [d3-textwrap]" }
+    }
+
+
+    // overwritable via externally accessible methods
+    let onTrait = e => console.error("ontraits", e)
+    let onDescription = e => console.error("onDescription",e )
+
+    // if no options are supplied, it uses defaultOptions
+    // if some options are supplied, here we overwrite defaults
+    options = Object.assign( {} , defaultOptions, options)
+    /*
+    node.data - the associated data, as specified to the constructor
+    node.depth - zero for the root node, and increasing by one for each descendant generation
+    node.height - zero for leaf nodes, and the greatest distance from any descendant leaf for internal nodes
+    node.parent - the parent node, or null for the root node
+    node.children - an array of child nodes, if any; undefined for leaf nodes.
+    node.value - the summed value of the node and its descendants; optional, set by node.sum.
     */
 
-// Resize this infographic...
-var resize = function()
-{
-    var w = window.innerWidth || document.documentElement.clientWidth || document.body.clientWidth,
-        h = window.innerHeight || document.documentElement.clientHeight || document.body.clientHeight,
-        // determine which is smaller
-        min = Math.min( w, h ),
-        size = min < minSize ? minSize : min;
+    // fetch the correct node from the DOM
+    const svg = d3.select(host)
+    // each little node circle
+    const nodeRadius = "0.2%"
+    // cache the DOM elements
+    const elements = {}
+    // some visual options
 
-    svg.attr( "width", size ).attr( "height", size );
-};
+    // default <title>
+    let title = "Human Biases"
 
-// Create a <tspan> wrapped textbox using the plugin from
-// https://github.com/vijithassar/d3-textwrap
-var wrap = d3.textwrap()
-    // set fixed size for boxes
-    .bounds({height: textBoxHeight, width: textBoxWidth})
-    // wrap with tspans in all browsers
-    .method('tspans');
+    // config
+    let 
+        // dimensions +convert to number
+        width = +svg.attr("width"),
+        height = +svg.attr("height"),
+        
+        // middle of the diagram
+        centerX = width / 2,
+        centerY = height / 2,
+        // radius of overall graph
+        radius = width / 2,
+        // tree radius
+        dataRadius = radius * options.radiuses.data,
+        // description distance from centre
+        titleRadius = radius * options.radiuses.title,
+        ringRadius = radius *  options.radiuses.ring,
+        // how many degrees around do we draw on the tree
+        coverage = 360 - options.mouth
 
-// Take an x,y coord and project them radially
-var project = function(x, distance)
-{
-	var angle = (x - 90) / 180 * Math.PI;
-	return [distance * Math.cos(angle), distance * Math.sin(angle)];
-};
+    // JSON data
+    let loadedData
 
-// for radial data we want to give it a bit more room
-// https://github.com/d3/d3-hierarchy/blob/master/README.md#tree_separation
-var seperate = function(a,b)
-{
-	return (a.parent == b.parent ? 1 : 2) / a.depth;
-};
+        /*
+        ,
+        offset : {
+            lines:240,
+            circles:400,
+            nodes:200
+        }
+        */
 
-// Create our tree diagram (one trunk, plenty of branches)
-// using the Reingold–Tilford “tidy” algorithm
-// https://github.com/d3/d3-hierarchy/blob/master/README.md#tree
-var tree = d3.tree()
-    // 360 degrees, radius
-    .size([coverage, dataRadius])
-    // how the nodes are distributed
-    .separation(seperate);
+    // Create a <tspan> wrapped textbox using the plugin from
+    // https://github.com/vijithassar/d3-textwrap
+    // Thanks!
+    const wrap = d3.textwrap()
+        // set fixed size for boxes from options
+        .bounds({height: options.textBoxHeight, width: options.textBoxWidth})
+        // wrap with tspans in all browsers
+        .method('tspans')
 
-    // timings.duration.lines
-    // timings.duration.circles
-    // timings.duration.node
+    
+    // Take an x,y coord and project them radially
+    // Used by the traits' text
+    const project = (x, distance) => {
+        const angle = (x - 90) / 180 * pi
+        return [distance * cos(angle), distance * sin(angle)]
+    }
 
-    // timings.delay.lines
-    // timings.delay.circles
-    // timings.delay.node
+    // for radial data we want to give it a bit more room
+    // https://github.com/d3/d3-hierarchy/blob/master/README.md#tree_separation
+    const seperate = (a,b) => (a.parent == b.parent ? 1 : 2) / a.depth
 
-// for staggered animations
-var
-    delayCircles = function(d,i)
-    {
+    // Create our tree diagram (one trunk, plenty of branches)
+    // using the Reingold–Tilford “tidy” algorithm
+    // https://github.com/d3/d3-hierarchy/blob/master/README.md#tree
+    const branch = tree()
+        // 360 degrees, radius
+        .size([coverage, dataRadius])
+        // how the nodes are distributed
+        .separation(seperate)
+
+        // options.duration.lines
+        // options.duration.circles
+        // options.duration.node
+
+        // options.delay.lines
+        // options.delay.circles
+        // options.delay.node
+
+    // for staggered animations
+    const delayCircles = (d,i) => {
         // make sure that all of the lines have faded in already
-        var pause = 0;//i.length * timings.duration.lines;
+        const pause = 0
+        //i.length * options.duration.lines;
         // determine how many items are in this group...
-        var quantity = d.parent ? d.parent.children.length : 1;
+        const quantity = d.parent ? d.parent.children.length : 1
         //console.log( quantity, i%quantity);
-    	return pause + (i%quantity * timings.delay.circles);
-    },
-    delayLines = function(d,i)
-    {
-        return i*timings.delay.lines;
-    },
-    delayNode = function(d,i)
-    {
-        return i * timings.delay.nodes;
-    };
+        return pause + (i%quantity * options.delay.circles)
+    }
 
-// Colour for item :)
-var colours = function(item, index, completeData)
-{
-    // create colour
-    var percent = ( index / completeData.length);
-    //var colour = d3.hcl(255 *percent, 50, 20 );
-    var colour = d3.hsl(355*percent, 1, 0.3 );
-    var rgb = d3.rgb(colour);
-    //console.log( { percent, index, length:completeData.length, rgb:rgb.toString(), colour} );
-    return rgb.toString();
-};
+    const delayLines = (d,i) => i * options.delay.lines
+    const delayNode = (d,i) =>  i * options.delay.nodes
+        
+    // Colour for items :)
+    const colours = (item, index, completeData, optionalTotal=undefined) => {
+        const percent = index / (optionalTotal || completeData.length)
+        //const colour = hcl(255 *percent, 50, 20 )
+        const colour = hsl( 355*percent, options.saturation, options.lightness )
+        //console.log( "colour", { percent, index, length:completeData.length, colour} )
+        return colour.toString()
+    }
 
-// Curvy lines :)
-var lines = function(d,i)
-{
-    return !d.parent ? "M0,0" : "M" + project(d.x, d.y)
-            + "C" + project(d.x, (d.y + d.parent.y) * 0.5)
-            + " " + project(d.parent.x, (d.y + d.parent.y) * 0.5)
-            + " " + project(d.parent.x, d.parent.y);
-};
+    // Curvy lines :)
+    const lines = (d,i) => !d.parent ? "M0,0" : "M" + project(d.x, d.y)
+                            + "C" + project(d.x, (d.y + d.parent.y) * 0.5)
+                            + " " + project(d.parent.x, (d.y + d.parent.y) * 0.5)
+                            + " " + project(d.parent.x, d.parent.y)
 
-// feed it a complete data file and then specify the key you want to prune to
-var dataFetchFromKey = function( dataSet , key )
-{
-    // loop through all children
-    var traits = dataSet.children;
-    //
-    for ( var i=0,q=traits.length; i < q; ++i )
-    {
-        var branch = traits[i];
-        if (key == branch.name)
+    // feed it a complete data file and then specify the key you want to prune to
+    // note :I wrote this originally before ES6 was a thing so no Set
+    const dataFetchFromKey = ( dataSet , key ) => {
+
+        // loop through all children
+        const traits = dataSet.children
+        for ( let i=0,q=traits.length; i < q; ++i )
         {
-            // re-branch
-            return {
-                "name": dataSet.name,
-                "children":[branch]
+            const branch = traits[i]
+            if (key == branch.name)
+            {
+                // re-branch
+                return {
+                    "name": dataSet.name,
+                    "children":[branch]
+                }
             }
         }
+        return loadedData
     }
-    return loadedData;
-};
 
-// Events ----------------------------------------------------------------------
-var
-    onBackgroundClick = function(item, index, completeData)
-    {
-        redraw( loadedData );
-    },
+    const setName = (name, colour='currentColor') => {
+        // set some css too based on the size of name...
+        const range = 16
+        const scale = 32
+        const length = name.length
+        // the longer the word the smaller the font size
+        const fontSize = length > range ? scale + range - length : scale
+        
+        // the longer the word, the shorter the letter spacing...
+        const letterSpacing = length < range ? range - length : 0
+        const multiWord = name.split( " " ).length
+        const butt = !multiWord && length < 14
+        // if the length is very short it looks weird away from the stub so 
+        // justify the position differently
+        elements.title
+            .style( "font-size", `${fontSize}px` )
+            .style( "letter-spacing", `${letterSpacing}px` )
+            .style( "text-anchor", butt ? "middle" : "end" )
+            .style( "fill", colour )
+            .attr( "x", butt ? -180 : -20 )
+            .text( name )
+    }
+
+// this get's tricky as there is an options.angle too
+                     // FIXME:
+        
+    // Events ----------------------------------------------------------------------
+
+    // Background has been clicked which is the equivalent
+    // of reloading the page
+    const onBackgroundClick = (item, index, completeData) => redraw( loadedData )
+
     // Click event
-    onClick = function(item, index, completeData, event)
-    {
-        var group, family;
+    const onClick = (item, index, completeData, clickEvent) => {
+        let group, family
         switch (item.depth)
         {
             case 1:
-                //console.log("Title",item.data.name);
-                group = "All";
-                family = item;
-                break;
+                console.log("Title",item.data.name, {item, index, completeData, event: clickEvent})
+                group = "All"
+                family = item
+                break
 
             case 2:
-                //console.log("Description",item.data.name);
-                group = "All";
-                family = item.parent;
-                break;
+                console.log("Description",item.data.name, {item, index, completeData, event: clickEvent})
+                group = "All"
+                family = item.parent
+                break
 
             // case 3:
             default:
-                console.log("Trait",item.data.name);
-                group = item.data.name;
-                family = item.parent.parent;
+                console.log("Trait",item.data.name, {item, index, completeData, event: clickEvent})
+                group = item.data.name
+                family = item.parent.parent
         }
 
         // redraw...
         //console.error(item.depth, family.data.name, group, family );
 
         // filter descendants
-        var trimmed = dataFetchFromKey(loadedData, family.data.name);
-        console.error(trimmed, loadedData, family.data.name);
-        redraw( trimmed, event.depth );
+        const trimmed = dataFetchFromKey(loadedData, family.data.name)
+        console.error(trimmed, loadedData, family.data.name)
+        redraw( trimmed, clickEvent.depth )
 
-        // copy to clipboard...
+        // copy to clipboard...?
         //selectAndCopyText();
-    },
-    onEvent = function(item, index, completeData)
-    {
-        var event = d3.event;
+    }
+
+
+    const onEvent = (item, index, completeData) => {
+        
+        // d3.event is global!?!?!
+        
+        const hasChildren = item.hasOwnProperty("children")
+        const hasParent = item.hasOwnProperty("parent")
+        const isTrunk = hasChildren
+        
+        //
+        if (isTrunk)
+        {
+            console.log("TRUNK!",event.type,event.path, {hasChildren, hasParent,event,item, index, completeData})
+        }else{
+           // console.log("BRANCH!",event.type, event.path,{hasChildren, hasParent,event,item, index, completeData})
+        }
+        
         switch (event.type)
         {
             case "click":
-                onClick(item, index, completeData, event);
-                break;
+                
+                setName( item.data.name )
+                // hmm TODO: isTrunk?
+                onClick(item, index, completeData, event)
+                break
 
             case "mouseover":
+            case "focus":
+               
                 // update title...
-                elements.heading.text( item.data.name );
-                elements.subheading.text( item.data.name );
-                break;
+                if (isTrunk)
+                {
+                    elements.heading.text( item.data.name )
+                    // show quantity of biases
+                    elements.subheading.text( item.children.length + '' +  item.data.name )
+                    elements.accessibility.text( item.data.name )
+                    onDescription({type:event.type, item})
 
+                }else{
+
+                    // outer nodes HAVE children, inner tree nodes do not
+                    const fills = event.path.find(element => element ? element.getAttribute("fill") : null )
+                    const col = fills ? fills.getAttribute("fill") : 'unset'                   
+
+                    const parentData = item.parent
+                    elements.heading.text( parentData.data.name )
+                    elements.subheading.text( item.data.name )//.call(wrap)
+                    elements.accessibility.text( item.data.name )
+
+                    // set
+                    setName(item.data.name, col)
+                    onTrait({type:event.type, parentData,item})
+                }
+                break
+
+            case "blur":
             case "mouseout":
                 // reset titles
-                elements.heading.text( loadedData.name );
-                elements.subheading.text( loadedData.name );
-                break;
+                elements.heading.text( loadedData.name )
+                elements.subheading.text( loadedData.name )
+                elements.accessibility.text( title )
+                
+                setName( title )
+                break
         }
+    }
 
-    };
+    // FIXME:
+    const redraw = ( data, depth ) => {
 
-var redraw = function( data, depth )
-{
-    console.error( {data, loadedData} );
-    // check the depth of the data and if we are not at root level,
-    // it is important to show the back button to allow the whole
-    // Set the heading and the subheading to the sectional data...
-    elements.heading.text( data.name );
+        console.error( {data, loadedData} )
 
-    // remove existing elements
-    elements.centredGroup.selectAll(".node").remove();
+        // FIXME:
+        // TODO:
+        // check the depth of the data and if we are not at root level,
+        // it is important to show the back button to allow the whole
+        // Set the heading and the subheading to the sectional data...
+        elements.heading.text( data.name )
 
-    var angles = [coverage, 270, 180, 90];
+        // remove existing elements
+        elements.centredGroup.selectAll(".node").remove()
 
-    /*
-    // resize the tree
-    tree = d3.tree()
-       .size([ angles[depth], dataRadius ])
-       .separation(seperate);
-       */
-    //tree.size([ angles[depth], dataRadius ]);
-    // 360 degrees, radius
-    draw(data, depth);
-}
+        // rotate descriptions?
+        //descriptions.append( "text" ).attr( "transform", (d,i) => `rotate(${options.angle})` )
+                
+        draw(data, depth)
+    }
 
-// Draw onto stage
-var draw = function( data, depth )
-{
-    // 3. create our data & get the goodies out of there...
-    var
+    // Draw onto stage
+    const draw = ( data, depth ) => {
+        // 3. create our data & get the goodies out of there...
+        
         // convert data into a hierachy with children and parents
         // NB. you can filter this here to only show certain data sets...
-        hierarchy = d3.hierarchy( data );
+        const hierarchy = d3.hierarchy( data )
         // create a root data node from the tree and our main heirachy...
-        dataTree = tree( hierarchy ),
+        const dataTree = branch( hierarchy )
         // and create the heirachy that we will use to populate the data...
-        descendants = dataTree.descendants();
+        const descendants = dataTree.descendants()
 
-	// now fetch our .node elements
-	elements.dataPoints = elements.centredGroup.selectAll(".node");
+        // we can sniff out some data before we draw it for optimisations
+        const depths = descendants.map( descendant => descendant.depth )
+        const itemsAtDepth = descendants.filter( item => item.depth === depth )
+        const quantityAtDepth = itemsAtDepth.length
+        const quantityAtDepths = {}
+        descendants.forEach( descendant => quantityAtDepths[descendant.depth] ? quantityAtDepths[descendant.depth]++ : quantityAtDepths[descendant.depth] = 1 )
+        
+        const quantityRatios = []
+        for (let q in quantityAtDepths)
+        {
+            quantityRatios.push( quantityAtDepths[q] )
+        }
+        const depthCounters = [0,0,0,0]
+        console.error( quantityRatios, "DRAW",{ depths, quantityAtDepth, quantityAtDepths}, {itemsAtDepth, data, depth, hierarchy, dataTree, descendants} )
+                    
+        
+        // 
 
-    var ring = elements.centredGroup
-        .append("circle")
-        .attr( "class", "description-ring")
-        .attr( "r", ringRadius )
-        .attr( "fill", "transparent" )
-        .attr( "stroke", colours );
+        // now fetch our .node elements
+        elements.dataPoints = elements.centredGroup.selectAll(".node")
 
-	// Create data nodes on entered...
-    var groups = elements.dataPoints
-        .data( descendants )
-        .enter()
-            // draw our graphic nodes
+        // the outside arcs / cirlce ...
+        const ring = elements.centredGroup
+            // .append("circle")
+            // .attr( "class", "description-ring")
+            // .attr( "r", ringRadius )
+            // .attr( "fill", "transparent" )
+            // .attr( "stroke", colours )0.94
+            .append("g")  // If we ever figure out how to do multiple paths...
+            //.attr( "stroke", colours )
+                // .attr( "stroke-width", "8px" )
+                .attr( "data-level", 3 )
+                .attr( "class", "description-ring")
+                
+        // we walk up the descendants
+
+        
+        // draw ring paths (we use the data set to determine ar lengths)
+        const total = quantityAtDepth
+
+
+        const parts = new Array(total)
+        const buffer = tau/36
+        const arc = (( tau * coverage/360 ) + (buffer)) / total
+        let a = -pi/2 - (buffer/2)
+        for (let z=0; z<total; ++z)
+        {   
+            ring
+                .append("path")
+                .attr( "d", drawRingPath(ringRadius, a, arc) )
+                .attr( "stroke", (item, index, completeData) => colours(item,z,undefined,total) )
+
+            a += arc
+        }    
+              
+        elements.ring = ring
+
+        // Create data nodes on entered...
+        const parents = {}
+        const groups = elements.dataPoints
+            .data( descendants )
+            .enter()
+                // draw our graphic nodes
+                .append("g")
+                // add class depending on type...
+                .attr("class", (item, index, completeData) => "node" + (" node-"+item.depth) + (item.children ? " node--internal" : " node--leaf") )
+                // link this into the parent... (it is always 3 to be fair!)
+                //.attr( "data-level", 3 )
+                .attr( "data-level", (item, index, completeData) => {
+                    parents[item.data.name] = index
+                    return item.depth 
+                } )
+                //.attr( "data-id", (item, index, completeData) => item.data.name )
+                .attr( "data-tree", (item, index, completeData) => item.children ? index : parents[item.parent.data.name] )
+                .on("click mouseover mouseout focus", onEvent)
+
+        // put a group in the node group
+        const nodes = groups
             .append("g")
-            // add class depending on type...
-            .attr("class", function(item, index, completeData) {
-                return "node" + (" node-"+item.depth) + (item.children ? " node--internal" : " node--leaf");
-            })
-            .on("click mouseover mouseout", onEvent);
-
-    // put a group in the node group
-    var nodes = groups
-        .append("g")
-        .attr("transform", function(item, index, completeData) {
             // move using coordinates set in the tree algo
-            return "translate(" + project(item.x, item.y) + ")";
-        })
-        .attr( "class", "endpoint");
+            .attr( "transform", (item, index, completeData) => "translate(" + project(item.x, item.y) + ")" )
+            .attr( "class", "endpoint")
+            //.attr( "data-level", (item, index, completeData) => item.depth )
 
-    /*
-    // draw and animate on data change
-    dataPoints.update()
-        .transition()
-        .delay(function(d, i) {
-            return i * 100;
-        })
-        .duration(1000);
-    */
+        elements.endpoints = nodes
+        /*
+        // draw and animate on data change
+        dataPoints.update()
+            .transition()
+            .delay(function(d, i) {
+                return i * 100;
+            })
+            .duration(1000);
+        */
 
-    // Lines -------------------------------------------------------------------
-    // Lines between the nodes
-	var connections = groups.append("path")
-        // draw path lines as data points
-        .attr( "d", lines )
-        // add class name
-        .attr( "class", "connection")
-        // draw the lines inbetween the nodes
-    	.attr( "stroke", colours )
-        .attr( "stroke-dasharray", 1000 )
-        .attr( "stroke-dashoffset", 1000 )
-        // now animate in :);
-        .transition()
-        .duration( timings.duration.lines )
-        .delay( delayLines )
-        .attr( "stroke-dashoffset", 0 );
+        // Lines -------------------------------------------------------------------
+                  
+        // You don't need to provide the y here yet but at some point
+        // soon this will make the rotational matrix convert the coords
+        // into a space relative to the screen
+        const isUpsideDown = (x,y) => {
+            return x < 90 || x > 270
+        }
 
+        // we want text upside down in the following quadrants
+        // 0 | 0
+        // 0 | 0
+        const isTextUpsideDown = d => {
+            //console.log("isTextUpsideDown", d.x, d.x < 180, (d.x + options.angle)%360 < 180) 
+            // angles (d.x) 
+            return (d.x + options.angle)%360 < 180
+        }
 
-    // Circles -----------------------------------------------------------------
-    // Draw some overlaying data :)
-	// circles on the node points
-	elements.circles = nodes.append("circle")
-        .attr( "class", function(item,i) {
-            return "blob circle-" + item.depth;
-        })
-        .attr( "r", 0)
-        // transition in from tiny to regular
-        .transition()
-        .duration( timings.duration.circles )
-        .delay( delayCircles )
-        .attr( "fill", colours )
-        // set radius depending on depth
-        .attr( "r", function(d,i) {
-            return d.children ? "1px" : nodeRadius;
-        });
+        // Lines between the nodes
+        const connections = groups.append("path")
+            // draw path lines as data points
+            .attr( "d", lines )
+            // add class name
+            .attr( "class", "connection")
+            // draw the lines inbetween the nodes
+            .attr( "stroke", (item,index,data) => {
+                const total = quantityAtDepths[item.depth] - 1
+                const s = depthCounters[ item.depth ]++
+                return colours(item,s,data,total) 
+            })
+            // .attr( "stroke-dasharray", 1000 )
+            // .attr( "stroke-dashoffset", 1000 )
+            .attr( "data-level", 1 )
+            // now animate in :);
+            // .transition()
+            // .duration( options.duration.lines )
+            // .delay( delayLines )
+            // .attr( "stroke-dashoffset", 0 )
 
+        elements.connections = connections
 
-    // add some traits :)
-    var traits = nodes
-        // ensure we are only drawing traits...
-        .filter(function(item, index, completeData){
-            return !item.children;
-        })
-        .append( "g" )
-        // rotate if neccessary
-        .attr( "transform", function(d,i) {
-            // use the depth (i) to set the position
-            return "rotate(" + (d.x < 180 ? d.x - 90 : d.x + 90) + ")";
-            return "translate(" + project(d.x, d.y) + ") rotate(" + (d.x < 180 ? d.x - 90 : d.x + 90) + ")";
-        });
+        // Circles -----------------------------------------------------------------
+        // Draw some overlaying data :)
+        // circles on the node points
+        elements.circles = nodes.append("circle")
+            .attr( "class", (item,i) => `blob circle-${item.depth}` )
+            // .attr( "r", 0)
+            .attr( "r", (d,i) => d.children ? "1px" : nodeRadius )
+            .attr( "data-level", (item,i) => item.depth )
+            .attr( "fill", colours )
+            .attr( "fill", (item,index,data) => {
+                const total = quantityAtDepths[item.depth] - 1
+                const s = depthCounters[ item.depth ]++
+                return colours(item,s,data,total) 
+            } )
+            // transition in from tiny to regular
+            // .transition()
+            // .duration( options.duration.circles )
+            // .delay( delayCircles )
+            // .attr( "fill", colours )
+            // // set radius depending on depth
+            // .attr( "r", (d,i) => d.children ? "1px" : nodeRadius )
 
-    // hit area
-    traits.append("rect")
-        .attr("x", function(d,i) {
-            return d.x < 180 ? 0 : -100;
-        })
-        .attr( "y", -4)
-        .attr( "fill", "transparent")
-        .attr( "width", 160 )
-        .attr( "height", 8 )
+        
+        // add some traits to the end of the lines :)
+        const traits = nodes
+            // ensure we are only drawing traits...
+            .filter( (item, index, completeData) => !item.children )
+            .append( "g" )
+            .attr( "data-level", (item, index, completeData) => item.depth )
+            // rotate if neccessary
+            .attr( "transform", (d,i) => {
+                // use the depth (i) to set the position
+                // 180 + options.angle
+                return "rotate(" + (isTextUpsideDown(d) ? d.x - 90 : d.x + 90) + ")"
+                //return "translate(" + project(d.x, d.y) + ") rotate(" + (d.x < 180 ? d.x - 90 : d.x + 90) + ")"
+            })
 
-    // rotated text trait
-    traits.append( "text")
-        .attr( "class", "trait")
-        // try and lower text
-        .attr( "dy", ".33em")
-        // set the coordinate for the text element
-        .attr( "x", function(d,i) {
-            return d.x < 180 === !d.children ? 6 : -6;
-        })
-        // fill with the correct colour for this item
-        .attr( "fill", colours )
-        // justify left or right depending on how rotated everything is
-        .style("text-anchor", function(d,i) {
-            return d.x < 180 === !d.children ? "start" : "end";
-        })
-        // set the text from the name of the JSON node
-        .text(function(t,i) {
-            return t.data.name;
-        });
+        // hit area
+        traits.append("rect")
+            .attr( "x", (d,i) => d.x < 180 ? 0 : -100 )
+            .attr( "y", -4)
+            .attr( "fill", "transparent")
+            // FIXME: constant here shuldnt b
+            .attr( "width", 140 )
+            .attr( "height", 8 )
 
+        // rotated text trait
+        traits.append( "text")
+            .attr( "class", "trait")
+            // fill with the correct colour for this item
+            .attr( "fill", colours )
+            // try and lower text
+            .attr( "dy", "0.33em" )
+            // set the coordinate for the text element
+            // .attr( "y", "-3rem" )
+            .attr( "x", (d,i) => isTextUpsideDown(d) === !d.children ? 6 : -6 )
+            // // justify left or right depending on how rotated everything is
+            .style("text-anchor", (d,i) => isTextUpsideDown(d) === !d.children? "start" : "end" )
+            // .attr( "transform", (d,i) => {
+            //     // use the depth (i) to set the position
+            //     // 180 + options.angle
+            //     return "rotate(" + (isTextUpsideDown(d) ? d.x - 90 : d.x + 90) + ")"
+            //     //return "translate(" + project(d.x, d.y) + ") rotate(" + (d.x < 180 ? d.x - 90 : d.x + 90) + ")"
+            // }) // set the text from the name of the JSON node
+            .text((t,i) => t.data.name )
 
+        elements.traits = traits
+    
         // Descriptions ------------------------------------------------------------
 
         // add descriptions to the traits...
-        var descriptions = nodes
-            .filter(function(item, index, completeData){
-                // descriptions are the first data sets that describe their children
-                return item.depth === 2;
-            })
+        const descriptions = nodes
+            // descriptions are the first data sets that describe their children
+            .filter( (item, index, completeData) => item.depth === 2 )
             .append( "g")
             .attr( "class", "description")
+            .attr( "data-level", (item, index, completeData) => item.depth )
+            .attr( "fill", colours )
             // set the coordinate for the text element
             // .attr( "x", function(d,i) {
             //     return 0;
             //     //return d.x < 180 === !d.children ? 6 : -6;
             // })
             // rotate if neccessary
-            .attr( "transform", function(d,i) {
-                // use the depth (i) to set the position
-                return "translate(" + project(d.x, titleRadius+bubbleRadius) + ")";
-            });
+            // use the depth (i) to set the position
+            .attr( "transform", (d,i) => "translate(" + project(d.x, titleRadius + options.bubbleRadius) + ")" )
 
+        // Funky blobs on the rim
         descriptions.append( "circle" )
             .attr( "class", "description-blob")
             //.attr( "cy", "-12px")
             .attr( "r", "12px" )
             .attr( "fill", colours )
             .attr( "stroke-width", "6px" )
-            .attr( "stroke", "white" );
 
-        descriptions.append( "text" )
+        // and their associated descriptions
+        elements.descriptions = descriptions.append( "text" )
             // centralise y approx
             // .attr("dy", function(d,i) {
             //     var upsideDown = d.x < 90 || d.x > 270;
             //     return !upsideDown ? "56px" : "-56px";
             // })
-            .attr("y", function(d,i) {
-                var upsideDown = d.x < 90 || d.x > 270;
-                return !upsideDown ? "26px" : "-26px";
-            })
-            //.attr("dx",textBoxWidth * 0.5)
+            .attr("x", "20" )
+            //.attr("y", (d,i) => isTextUpsideDown(d) ? -26 : 26 )
+            // .attr("y", (d,i) => isUpsideDown(d.x, d.y) ? -26 : 26 )
+            //.attr("dx", options.textBoxWidth * 0.5)
             // rotate to face normal of the line
-            .attr( "transform", function(d,i) {
-                var upsideDown = d.x < 90 || d.x > 270;
-                return "rotate(" + (!upsideDown ? d.x - 180 : d.x ) + ")";
-            })
-            // justify left or right depending on how rotated everything is
-            .style( "text-anchor", function(d,i) {
-                //return "start";
-                return "middle";
-                return d.x < 180 ? "start" : "end";
-            })
+            // .attr( "transform", (d,i) => "translateX(" + -options.textBoxWidth/2 + "px)" )
+            //.attr( "transform", (d,i) => "rotate(" + (!isUpsideDown(d.x, d.y) ? d.x - 180 : d.x ) + ")" )// 0 0/2
+            //.attr( "transform", (d,i) => `rotate(${ d.x + 90 }) translate(${-options.textBoxWidth/2})` )
+
+            // 12 here is radius of blob translate(${isUpsideDown(d.x) ? -( options.textBoxWidth/2) :  ( options.textBoxWidth/2) })
+            .attr( "transform", (d,i) => `rotate( ${ d.x + 177 }) translate(12)` )
+            // .attr( "transform", (d,i) =>   `rotate(${ !isUpsideDown(d.x) ? d.x + 3 : d.x + 183 }) 
+            //                                 translate(${isUpsideDown(d.x) ? -( options.textBoxWidth/2) :  ( options.textBoxWidth/2) })` )
+            // // justify left or right depending on how rotated everything is
+            // .style( "text-anchor", function(d,i) {
+            //     // return "start"
+            //     // return "middle"
+            //     return d.x < 180 ? "start" : "end";
+            // })
             // set the text from the name of the JSON node
-            .text(function(t,i) {
-                return t.data.name;
-            })
+            .text( (t,i) => t.data.name )
+            .call(wrap)
             // text wrap but preserve positions!
-            .call(wrap);
+            
+        elements.descriptionButtons = descriptions
 
-    /*
+        // descriptions
+        // const ringPaths = elements.nodes
+        //                     // descriptions are the first data sets that describe their children
+        //                     .filter( (item, index, completeData) => item.depth === 2 )
+        //                     .append("path")
+        //                         .attr( "d", drawRingPath(ringRadius, -π/2, 𝜏 * coverage/360 ) )
+        //                         .attr( "class", "description-ring-path")
+        //                         //.attr( "transform", (d,i) => "translate(" + project(d.x, titleRadius + options.bubbleRadius) + ")" )
+                            
+    
+        /*
 
-    // now create our outer labels
-    var sections = centredGroup
-        .selectAll(".division")
-        // populate with all children of parent node
-        .data( subdivisions )
-        // grab none-existant DOM items and continue
-        .enter()
-            // add a path to this node
-            .append("text")
-            .attr("class", "legend")
-            .attr("transform", function(d,i) {
-                // move depending on stuff
-                return "rotate(" + (d.x < 180 ? d.x - 90 : d.x + 90) + ")";
-            })
-            .text( function(t,i) {
-                var text = showNumbers ? (i+1) + ". " : "";
-                return text + t.data.name;
-            });
+        // now create our outer labels
+        var sections = centredGroup
+            .selectAll(".division")
+            // populate with all children of parent node
+            .data( subdivisions )
+            // grab none-existant DOM items and continue
+            .enter()
+                // add a path to this node
+                .append("text")
+                .attr("class", "legend")
+                .attr("transform", function(d,i) {
+                    // move depending on stuff
+                    return "rotate(" + (d.x < 180 ? d.x - 90 : d.x + 90) + ")";
+                })
+                .text( function(t,i) {
+                    var text = options.showNumbers ? (i+1) + ". " : "";
+                    return text + t.data.name;
+                });
 
-            */
-    // now create our outer labels
-    var legend = elements.centredGroup
-        .selectAll(".legend")
-        // populate with all children of parent node
-        .data( descendants )
-        .filter(function(item, index, completeData){
+                */
+        // now create our outer labels
+        const legend = elements.centredGroup
+            .selectAll(".legend")
+            // populate with all children of parent node
+            .data( descendants )
             // descriptions are the first data sets that describe their children
-            return item.depth === 1;
-        })
-        // grab none-existant DOM items and continue
-        .enter()
-            // add a path to this node
-            .append("text")
-            .attr("class", "legend")
-            .attr("transform", function(d,i) {
+            .filter( (item, index, completeData) => item.depth === 1 )
+            // grab none-existant DOM items and continue
+            .enter()
+                // add a path to this node
+                .append("text")
+                .attr("class", "legend")
                 // move depending on stuff
-                return "translate(" + project(d.x, titleRadius) + ")";
-            })
-            .text( function(t,i) {
-                var text = showNumbers ? (i+1) + ". " : "";
-                return text + t.data.name;
-            });
+                .attr( "transform", (d,i) => "translate(" + project(d.x, titleRadius) + ")" )
+                .text( function(t,i) {
+                    const text = options.showNumbers ? (i+1) + ". " : ""
+                    return text + t.data.name
+                })
 
-	// Data node has been removed
-	var exit = elements.dataPoints
-        .exit()
-            .transition()
-            .delay( delayNode )
-            .duration( timings.duration.nodes )
-            .remove();
-};
+        // Data node has been removed
+        const exit = elements.dataPoints
+            .exit()
+                .transition()
+                .delay( delayNode )
+                .duration( options.duration.nodes )
+                .remove()
 
-// Draw shared base elements
-var render = function( data )
-{
-    // Set viewbox to the whole size of the infographic
-    svg.attr("viewBox", "0 0 "+width+" "+height );
+        return elements
+    }
 
-    // 1. Add a title node to our root SVG node for accessibility
-    elements.accessibility = svg.append("title").text( data.name );
+    const revolve = angle => {
 
-    // 2. draw a bounding box
-    elements.background = svg
-        .append("rect")
-            .attr( "x", 0)
-            .attr( "y", 0)
-            .attr( "class", "wallpaper")
-            .attr( "width", width )
-            .attr( "height",height )
-            .attr( "fill", "transparent" )
-            .on("click", onBackgroundClick);
+        // rotate the main thing...
+        // NB. SVG is UNITLESS so % won't work here
+        elements.centredGroup.attr( "transform", `rotate(${options.angle}) translate(${centerX}, ${centerY})`)
+        
+        elements.descriptions.attr( "transform", (d,i) => `rotate(${ d.x + options.angle + 90 }) translate(${-options.textBoxWidth/2})` )
 
-    // 3. Add a large visual title
-    // the sub dvisions and descriptions are at
-    // data.children[0].children[0].name;
-    elements.title = svg
-        .append("text")
-            .attr( "class", "title")
-            // set the coordinate for the text element
-            //.attr( "x", centerX-(dataRadius/2) )
-            // the 6 here is just to align it with the outer size of the circles
-            .attr( "x", -(dataRadius+2) )
-            .attr( "dy", "0.28em" )
-            .attr( "transform", function(d,i) {
-                // use the depth (i) to set the position
-                var mid = -(((360 - coverage)/2) + 270) ;
-                var gap = 0;//150;//dataRadius * 0.5;
-                return "translate(" + (centerX-gap) + "," + (centerY) + ")" + " " + "rotate(" + mid + ")";
-            })
-    		// left justify
-            .style( "text-anchor", "start" )
-            // animate :)
-    		//.transition()
-      		//.duration(2000)
-            // set the text from the name of the JSON node .toUpperCase()
-            .text( data.name );
+        // TODO: also the main title flip vertically?
+        // elements.title
 
-    // 4. Add a large visual title
-    // the sub dvisions and descriptions are at
-    // data.children[0].children[0].name;
-    elements.heading = svg
-        .append("text")
-            // set the coordinate for the text element
-            //.attr( "x", centerX-(dataRadius/2) )
-            // the 6 here is just to align it with the outer size of the circles
-            .attr( "x", padding )
-            .attr( "y", padding )
-            .attr( "class", "heading")
-            .style( "text-anchor", "start" )
-            // animate :)
-    		//.transition()
-      		//.duration(2000)
-            // set the text from the name of the JSON node .toUpperCase()
-            .text( data.name );
+        // save into option
+        options.angle = angle
+    }
 
-    elements.subheading = svg
-        .append("text")
-            // set the coordinate for the text element
-            //.attr( "x", centerX-(dataRadius/2) )
-            // the 6 here is just to align it with the outer size of the circles
-            .attr( "x", padding )
-            .attr( "y", padding + 12 )
-            .attr( "class", "subheading")
-            .style( "text-anchor", "start" )
-            // animate :)
-    		//.transition()
-      		//.duration(2000)
-            // set the text from the name of the JSON node .toUpperCase()
-            .text( data.name );
+    // Draw shared base elements
+    const render = data => {
 
-    // 7. Create a centralised group to hold our visualiser
-    elements.centredGroup = svg.append("g")
-        .attr( "transform", "translate(" + centerX + "," + centerY + ")")
-        .attr( "class", "visualiser");
+        // Set viewbox to the whole size of the infographic
+        svg.attr("viewBox", "0 0 "+width+" "+height )
 
-    // draw this data set
-    loadedData = data;
+        // 1. Add a title node to our root SVG node for accessibility
+        title = data.name
+        elements.accessibility = svg.append("title").text( title )
+        
+        // 2. draw a bounding box
+        elements.background = svg
+            .append("rect")
+                .attr( "x", 0)
+                .attr( "y", 0)
+                .attr( "class", "wallpaper")
+                .attr( "width", width )
+                .attr( "height",height )
+                .attr( "fill", "transparent" )
+                .on("click", onBackgroundClick)
 
-    // original depth
-    draw( data, 3 );
-};
+        // 4. Add a large visual title
+        // the sub dvisions and descriptions are at
+        // data.children[0].children[0].name;
+        elements.heading = svg
+            .append("text")
+                // set the coordinate for the text element
+                //.attr( "x", centerX-(dataRadius/2) )
+                // the 6 here is just to align it with the outer size of the circles
+                .attr( "x", options.padding )
+                .attr( "y", options.padding )
+                .attr( "class", "heading")
+                .style( "text-anchor", "start" )
+                // animate :)
+                //.transition()
+                //.duration(2000)
+                // set the text from the name of the JSON node .toUpperCase()
+                .text( data.name )
 
-// now load in our data and project it radially :)
-d3.json( dataFile, render );
+        elements.subheading = svg
+            .append("text")
+                // set the coordinate for the text element
+                //.attr( "x", centerX-(dataRadius/2) )
+                // the 6 here is just to align it with the outer size of the circles
+                .attr( "x", options.padding )
+                .attr( "y", options.padding + 12 )
+                .attr( "class", "subheading")
+                .style( "text-anchor", "start" )
+                // animate :)
+                //.transition()
+                //.duration(2000)
+                // set the text from the name of the JSON node .toUpperCase()
+                .text( data.name )
 
-// resize...
-window.addEventListener('resize', resize, true);
-resize();
+        // 7. Create a centralised group to hold our visualiser rotate(45deg)
+        elements.centredGroup = svg
+            .append("g")
+                // NB. SVG is UNITLESS so % won't work here
+                .attr( "transform", `rotate(${options.angle}) translate(${centerX}, ${centerY})`)
+                .attr( "class", "visualiser")
 
-}();
+
+        
+        // Finally. Add a large visual title inside the visualiser
+        // the sub dvisions and descriptions are at
+        // data.children[0].children[0].name;
+        elements.title = elements.centredGroup
+            .append("text")
+                .attr( "class", "title")
+                // set the coordinate for the text element
+                //.attr( "x", centerX-(dataRadius/2) )
+                // the 6 here is just to align it with the outer size of the circles
+                // -(dataRadius+2) 
+                .attr( "x", -180 )
+                .attr( "dy", "0.21em" )
+                // angle!
+                .attr( "transform", (d,i) => `rotate(${ -(((360 - coverage)/2) + 270) })` )    
+                // return `translate(${centerX-gap} , ${centerY}) rotate(${mid})`
+                // left justify
+                //.style( "text-anchor", "end" )
+                // animate :)
+                //.transition()
+                //.duration(2000)
+                // set the text from the name of the JSON node .toUpperCase()
+                .text( data.name )
+
+        // draw this data set
+        loadedData = data
+
+        // original depth is level 3
+        return draw( data, level )
+    }
+
+    console.log("Loading data from ", dataFile)
+
+    // if the data file is an object...
+
+    // now load in our data and project it radially :)
+    const loading = json( dataFile )
+        .then( data => render(data) )
+        .catch( error => {
+            //console.error("Failed to load JSON", dataFile, error)
+            throw Error(error)
+        } )
+
+    // resize monitor?...
+    // window.addEventListener('resize', resize, true);
+    // resize();
+
+    return {
+        loadPromise:loading,
+        setTraitCallback: cb => onTrait = cb,
+        setDescriptionCallback: cb => onDescription = cb,
+        revolve:revolve
+    }
+}
+
+// now to put this in the global scopes
+window.BIASES = bias
+export const registerBiases = bias
