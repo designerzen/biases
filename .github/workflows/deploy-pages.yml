@@ -52,7 +52,7 @@ jobs:
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: dist/${{ env.PAGES_SOURCE }}
+          path: dist
 
   deploy:
     needs: build

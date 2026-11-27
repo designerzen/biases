@@ -24,7 +24,7 @@ function copyRuntimeData(sourceRoot, outputRoot) {
 export default defineConfig(({ mode }) => {
   const sourceFolder = sourceFolders.has(mode) ? mode : "source"
   const root = path.join(projectRoot, sourceFolder)
-  const outDir = path.join(projectRoot, "dist", sourceFolder)
+  const outDir = path.join(projectRoot, "dist")
 
   return {
     root,

@@ -28,7 +28,7 @@ There are two complete source trees. Select either one with the corresponding sc
 pnpm test
 ```
 
-Vite writes the builds to `dist/source/` and `dist/source21/`. Runtime bias data is copied into each selected build automatically.
+Vite writes the selected build directly to `dist/`, replacing the previous build. Runtime bias data is copied into `dist/data/` automatically.
 
 ## Using the web component
 
@@ -46,11 +46,11 @@ The included `index.html` in either source folder is a working example.
 
 ### Cloudflare Pages
 
-Configure the production branch as `master`, leave the root directory at the repository root, set the build command to `npm run build`, and set the build output directory to `dist/source`.
+Configure the production branch as `master`, leave the root directory at the repository root, set the build command to `npm run build`, and set the build output directory to `dist`.
 
 Deploy the latest commit on `master`. Commit `56fe506` predates the build scripts and fails with `Missing script: "build"`; deploying that old commit again will produce the same error.
 
-For the alternate source tree, use `npm run build:source21` with output directory `dist/source21`.
+For the alternate source tree, use `npm run build:source21` with the same output directory, `dist`.
 
 ### GitHub Pages
 
