@@ -1,8 +1,18 @@
-// These two lines are parcel specific :(
-import css from "url:./cognition.scss"
-// import CSS from "./cognition.scss"
-//const css = 'cognition.css'
-// console.log({css})
+import css from "./cognition.scss?inline"
+
+const debounce = (callback, wait = 20) => {
+	let timerId
+	
+	return async (...args) => {
+		//console.error(args, "debounce", arguments)
+        clearTimeout(timerId)
+        timerId = setTimeout(() =>{ 
+          callback(...args)
+            return timerId
+        }, wait)
+	}
+}
+
 
 export const EVENT_AVAILABLE = 'on-ready'
 export const EVENT_TRAIT = 'on-trait'
@@ -11,58 +21,64 @@ export const EVENT_DESCRIPTION = 'on-description'
 // Actual component starts here
 import { registerBiases } from "./cognition.js"
 // import { registerBiases } from "./es5/cognition.js"
-
-const STYLE = `<style>
-@import "${css}";
+/*
 :host{
     
-}
-</style>`
+}*/
+const STYLE = `<style>${css}</style>`
 
 const HTML =`
     ${STYLE}
-<div class="human-biases">
-    <header>
-        <slot name="titles"></slot>
-        <h3 class="heading">Human Biases</h3>
-        <h4 class="subheading">Predicatable Peculiar Behaviour</h4>
-    </header>
-    
-    <svg id="biases" class="biases" width="860" height="860"></svg>
+<div id="bias" class="human-biases">
 
-    <section class="information">
-
+    <section id="infographic">
+        <header>
+            <slot name="titles"></slot>
+            <h3 class="heading">Human Biases</h3>
+            <h4 class="subheading">Predicatable Peculiar Behaviour</h4>
+            <a id="read-more" href="#learn-more">Learn More about this topic</a>
+        </header>
+        
+        <svg id="biases" class="biases" width="860" height="860"></svg>
+        
+        <form class="controls">
+            <fieldset class="zoom">
+                <legend>Control Zoom</legend>
+                <label for="elect-size">Select Zoom Level</label>
+                <select id="select-size">
+                    <option data-var="size" value="0.1">100%</option>
+                    <option data-var="size" value="0.15">150%</option>
+                    <option data-var="size" value="0.2">200%</option>
+                    <option data-var="size" value="0.25">250%</option>
+                    <option data-var="size" value="0.3">300%</option>
+                    <option data-var="size" value="0.4">400%</option>
+                    <option data-var="size" value="0.5">500%</option>
+                    <option data-var="size" value="0.6">600%</option>
+                    <option data-var="size" value="0.7">700%</option>
+                    <option data-var="size" value="0.8">800%</option>
+                    <option data-var="size" value="0.9">900%</option>
+                    <option data-var="size" value="1">10x</option>
+                    <option data-var="size" value="2">20x</option>
+                    <option data-var="size" value="3">30x</option>
+                </select>
+                <button type="button" data-var="size" data-value="0.01">Zoom in</button>
+                <button type="button" data-var="size" data-value="-0.01">Zoom Out</button>
+               
+            </fieldset>
+            <fieldset class="rotate">
+                <legend>Rotate</legend>
+                <button type="button" data-var="rotation" data-value="0">00</button>
+                <button type="button" data-var="rotation" data-value="90">90</button>
+                <button type="button" data-var="rotation" data-value="180">180</button>
+                <button type="button" data-var="rotation" data-value="270">270</button>
+            </fieldset>
+        </form>
     </section>
+        
+    <section id="learn-more" aria-live="polite" class="information"></section>
 
-    <div id="errors"></div>
+    <div id="errors" role="alert"></div>
 
-    <form class="controls">
-        <fieldset class="zoom">
-            <legend>Control Zoom</legend>
-            <button type="button" data-var="size" data-value="0.01">Zoom in</button>
-            <button type="button" data-var="size" data-value="-0.01">Zoom Out</button>
-            <select>
-                <option data-var="size" value="0.1">100%</option>
-                <option data-var="size" value="0.15">150%</option>
-                <option data-var="size" value="0.2">200%</option>
-                <option data-var="size" value="0.25">250%</option>
-                <option data-var="size" value="0.3">300%</option>
-                <option data-var="size" value="0.4">400%</option>
-                <option data-var="size" value="0.5">500%</option>
-                <option data-var="size" value="0.6">600%</option>
-                <option data-var="size" value="0.7">700%</option>
-                <option data-var="size" value="0.8">800%</option>
-                <option data-var="size" value="0.9">900%</option>
-            </select>
-        </fieldset>
-        <fieldset class="rotate">
-            <legend>Rotate</legend>
-            <button type="button" data-var="rotation" data-value="0">00</button>
-            <button type="button" data-var="rotation" data-value="90">90</button>
-            <button type="button" data-var="rotation" data-value="180">180</button>
-            <button type="button" data-var="rotation" data-value="270">270</button>
-        </fieldset>
-    </form>
 </div>`
 
 const pasteSVG = (svg, targetCanvas) => {
@@ -131,12 +147,13 @@ class Biases extends HTMLElement {
       this.root = template // domain.querySelector('.human-biases')
       this.svg = domain.querySelector('svg')
       this.app = domain.querySelector('.human-biases')
+      this.buttonReadMore = domain.querySelector('#read-more')
       
       // we either want to use CSS for the text or SVG but not both
       // SVG text is cool as it always scales proportionatly where as
       // CSS text always stays the same size and can be controlled better
       this.header = domain.querySelector('header')
-      this.information = domain.querySelector('section')
+      this.information = domain.getElementById('learn-more')
       this.errors = domain.getElementById('errors')
     
       const doms = domain.getElementById('biases')
@@ -147,13 +164,13 @@ class Biases extends HTMLElement {
             if (selects.hasOwnProperty(s))
             {
                 const select = selects[s]
-                console.error(select,"select", select.selectedIndex, select.options, select.options[select.selectedIndex])
+               // console.error(select,"select", select.selectedIndex, select.options, select.options[select.selectedIndex])
                 //select.onselect = event => {}
 
                 const onSelect = event=>{
                     const zoom = parseFloat(event.target.value)
                     this.app.style.setProperty('--size', zoom)
-                    console.log( "select", zoom, select.selectedIndex , select.options)
+                    //console.log( "select", zoom, select.selectedIndex , select.options)
                 }
                 
                 select.addEventListener("select",onSelect )
@@ -176,7 +193,7 @@ class Biases extends HTMLElement {
                     case "size":
                         const zoom = parseFloat( getComputedStyle(this.svg,null).getPropertyValue('--size') )
                         this.app.style.setProperty('--size', zoom + value )
-                        console.log("Changing zoom by",{zoom, value})
+                        //console.log("Changing zoom by",{zoom, value})
                         break
 
                     case "rotation":
@@ -196,8 +213,27 @@ class Biases extends HTMLElement {
 
     // LifeCycle
     connectedCallback() {
+
+        const trigger = () => {
+            // pause
+            setTimeout(() => {
+                
+                this.initialise()
+
+            }, 1)
+        }
+
+        if ( document.readyState !== 'complete' )
+        {
+            window.addEventListener('load', (event) => {
+                trigger()
+            })
+
+        }else{
+            trigger()
+        }
         
-        this.initialise()
+      
 
         // now draw the thing!
         //this.render()
@@ -253,7 +289,7 @@ class Biases extends HTMLElement {
         // textBoxHeight : 200
 
         const options = {
-            // Angle of the entry point
+            // Angle of the entry point 265
             angle : 265
         }
 
@@ -310,55 +346,79 @@ class Biases extends HTMLElement {
         this.infographic = registerBiases( this.svg, "data/cognition.json", level, options )
         //this.infographic = window.BIASES( this.svg, "data/cognition.json", level, options )
 
+
+        const loadTrait = async(trait) => {
+            // const description = item.parent.data.name
+            // const depth = item.depth
+
+            //if (type === 'click')
+            try {
+                const wikiResponse = await lookUp( trait )
+                //console.error("WIKI",wikiResponse)
+                
+                if (wikiResponse.status !== 200) 
+                {
+                    throw Error('Looks like there was a problem. Status Code: ' + wikiResponse.status)
+                }
+            
+                // Examine the text in the response
+                const data = await wikiResponse.json()
+                //const data = json.parse
+            
+                const title = data.title 
+                const html = data.text 
+                
+                // anchors wont work...
+                this.information.innerHTML = `${html}<a href="#bias">Back to the top</a>`
+
+               // console.log( title, {html, data})
+               this.information.scrollIntoView()
+
+                // why you no worky?
+                this.dispatchEvent(EVENT_TRAIT, {data, trait} )
+            
+            } catch (error) {
+                console.log("Wiki fetch failed", error)
+            }
+            
+            //console.log("onTrait", {trait, description, depth, o} )
+        }
+
+        this.buttonReadMore.addEventListener("mousedown", async (event) => {
+            
+            const trait = event.target.getAttribute("data-link")
+            console.log(trait, event, this.buttonReadMore)
+            console.log("BEFORE", Date.now() )
+            await loadTrait(trait)
+            // focus?
+            console.log("AFTER", Date.now() )
+          
+        }, false)
+
         this.infographic.loadPromise.then( result => {
             
             //loaded json successfully and app is now active!
-            console.error("loadPromise resolved!", result)
+           // console.error("loadPromise resolved!", result)
+
+            const debouncedTraits = debounce( loadTrait, 1000 )
                 
             // now we can access some of the callbacks...
             this.infographic.setTraitCallback( async (o) => {
-                const item = o.item
-                const trait = item.data.name
-                const description = item.parent.data.name
-                const depth = item.depth
+               // await loadTrait(o)
+               const item = o.item
+               const trait = item.data.name
+               const description = item.parent.data.name
 
-                // if we are in CSS text mode... update the DOM
-                if (!svgTextMode)
-                {
-                    h1.innerHTML = description
-                    h2.innerHTML = trait
-                }
-                
-                //if (type === 'click')
-                try {
-                    const wikiResponse = await lookUp( trait )
-                    console.error("WIKI",wikiResponse)
-                    
-                    if (wikiResponse.status !== 200) 
-                    {
-                        throw Error('Looks like there was a problem. Status Code: ' + wikiResponse.status)
-                    }
-                
-                    // Examine the text in the response
-                    const data = await wikiResponse.json()
-                    //const data = json.parse
-                
-                    const title = data.title 
-                    const html = data.text 
-                    
-                    // anchors wont work...
-                    this.information.innerHTML = html
-
-                   // console.log( title, {html, data})
-                        
-                    // why you no worky?
-                    this.dispatchEvent(EVENT_TRAIT,o)
-                
-                } catch (error) {
-                    console.log("Wiki fetch failed", error)
-                }
-                
-                //console.log("onTrait", {trait, description, depth, o} )
+               // update button link for clicking and loading
+               this.buttonReadMore.setAttribute("data-link", trait)
+               
+               // if we are in CSS text mode... update the DOM
+               if (!svgTextMode)
+               {
+                   h1.innerHTML = description
+                   h2.innerHTML = trait
+               }
+                //debouncedTraits(trait)
             })
             
             this.infographic.setDescriptionCallback( o => {
@@ -416,5 +476,7 @@ class Biases extends HTMLElement {
     }
 
   }
+
+
    
   window.customElements.define('human-biases', Biases)

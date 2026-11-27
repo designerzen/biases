@@ -1,24 +1,40 @@
+<!DOCTYPE html>
 <html lang="en">
-<head>
+  <head>
     <meta charset="utf-8"/>
-    <title>Cognition</title>
+    <title>Human Biases</title>
     <meta name="viewport" content="user-scalable=no, width=device-width, initial-scale=1, maximum-scale=1"/>
-    <meta name="description" content="psychology"/>
-    <link rel="stylesheet" href="cognition.css"/>
-</head>
+    <meta name="description" content="psychology, biases, cognition, realisation"/>
+    
+    <link rel="stylesheet" href="styles.scss"/>
+  
+    <!-- load the webcomponents loader, which injects the necessary polyfill bundle
+    <script src="../node_modules/@webcomponents/webcomponentsjs/webcomponents-loader.js"></script> -->
 
-<body>
+    <script type="module" src="component.js"></script>
+  
+    <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="images/favicon-16x16.png">
+    <!-- <link rel="manifest" href="/site.webmanifest"> -->
+    <link rel="mask-icon" href="images/safari-pinned-tab.svg" color="#27525f">
+    <meta name="msapplication-TileColor" content="#da532c">
+    <meta name="theme-color" content="#ffffff">
+  </head>
 
-  <header>
+  <body>
+    <header>
+      <h1>Human Biases</h1>
+      <h2>Awareness of suggestabilities</h2>
+    </header>
+    
+    <!-- Simple demo of the web component : neccessary bits  -->
+    <human-biases 
+      show-controls
+      on-description=""
+      on-trait="">
+    </human-biases>
 
-  </header>
+  </body>
 
-  <main>
-    <svg class="biases" width="860" height="860"></svg>
-  </main>
-
-  <script src="https://d3js.org/d3.v4.min.js"></script>
-  <script src="d3-textwrap.min.js"></script>
-  <script src="cognition.js"></script>
-
-</body>
+</html>

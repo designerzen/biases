@@ -1,31 +1,58 @@
-# Cognitive Biases #
+# Cognitive Biases
 
-An interactive chart of the human condition.
+An interactive D3 chart, packaged as the `<human-biases>` web component, for exploring human cognitive biases.
 
-[Play with it here and learn a little about yourself and others](https://designerzen.github.io/biases/)
+[Explore the published chart](https://designerzen.github.io/biases/).
 
-The actual interactive infographic is easily encapsulated and can be embedded into your own site relatively easily. Perhaps with more time I can turn it into a web component one day.
+## Development
 
-### Build your own ###
+The project uses [Vite](https://vite.dev/) and requires Node.js 20.19+ or 22.12+.
 
-I've kept this purposely simple in keeping with the concept of biases.
-Nothing fancy, no build script, no post processing, just raw files.
+```sh
+pnpm install
+pnpm dev
+```
 
-There is a simple web server available if you have node installed...
-```npm install``` or ```yarn install```
-```npm start```
+The default development server uses `source/` and is available at `http://localhost:5173`.
 
+There are two complete source trees. Select either one with the corresponding script:
 
-------
+| Source folder | Development | Production build | Preview |
+| --- | --- | --- | --- |
+| `source/` | `pnpm dev:source` | `pnpm build:source` | `pnpm preview:source` |
+| `source21/` | `pnpm dev:source21` | `pnpm build:source21` | `pnpm preview:source21` |
 
-### Complete Thanks to ###
+`pnpm build` builds `source/`. To verify both source trees in one command, run:
 
-https://betterhumans.coach.me/cognitive-bias-cheat-sheet-55a472476b18
+```sh
+pnpm test
+```
 
-https://github.com/busterbenson/public/blob/master/cognitive-bias-cheat-sheet.json
+Vite writes the builds to `dist/source/` and `dist/source21/`. Runtime bias data is copied into each selected build automatically.
 
-For creating the cognition bias cheat sheet and corresponding data file.
+## Using the web component
 
-* Martin Dittus
+Import `component.js`, then add the custom element to the page:
 
-For always having great conversations about biases. Buddy, this is for you and I!
+```html
+<script type="module" src="/component.js"></script>
+
+<human-biases show-controls></human-biases>
+```
+
+The included `index.html` in either source folder is a working example.
+
+## Deployment
+
+GitHub Actions builds and deploys the site to GitHub Pages whenever a commit is pushed to `master`. A deployment can also be started manually from the repository's **Actions** tab. The workflow uses GitHub's Pages artifact and deployment actions; generated files are not committed to a publishing branch.
+
+In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**.
+
+The workflow publishes `source/` by default. To publish the alternate tree, create an Actions repository variable named `PAGES_SOURCE` with the value `source21`. The only accepted values are `source` and `source21`.
+
+The workflow definition is in [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml).
+
+## Thanks
+
+- [Buster Benson's Cognitive Bias Cheat Sheet](https://betterhumans.pub/cognitive-bias-cheat-sheet-55a472476b18) and its [source data](https://github.com/busterbenson/public/blob/master/cognitive-bias-cheat-sheet.json)
+- Martin Dittus, for many great conversations about biases

@@ -4,18 +4,15 @@ You can use this independently of the WebComponent
 
 */
 
-// json, select, tree, hsl, event, hierarchy
-import {json, select, tree, hsl, event, hierarchy} from "d3"
-// import * as d3 from "d3"
+import { json, select, tree, hsl, event, hierarchy} from "d3"
+// import { textwrap } from 'd3-textwrap'
+import { textwrap } from './d3.wrap'
 
-import { textwrap } from 'd3-textwrap'
-
-// register object
+// register D3 object
 const d3 = {}
 d3.select = select
 d3.event = event
 d3.hierarchy = hierarchy
-d3.textwrap = textwrap
 
 // Shortcuts that minimimise nicely
 const cos = Math.cos
@@ -55,6 +52,8 @@ const drawRingPath = ( radius = 10, startAngle=0, arcAngle=pi, rotate=0, [cx,cy]
     return `M ${sX} ${sY} A ` + [ radius , radius , rotate / tau * 360, fA, fS, eX, eY ].join(" ")
 }
 
+const isDarkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+
 
 // VISUALISER ========================
 
@@ -67,11 +66,11 @@ const defaultOptions = {
     // Pacman mouth size
     mouth:30,
     // Angle of the entry point
-    angle : 265,
+    angle : 0, //265,
 
     //colours HSL
-    saturation:0.8,
-    lightness:0.5,
+    saturation:isDarkMode ? 0.8 : 0.3,
+    lightness:isDarkMode ? 0.5 : 0.4,
 
     // timings
     duration : {
@@ -84,13 +83,17 @@ const defaultOptions = {
         circles:30,
         nodes:50
     },
-    textBoxWidth : 60,
+
+    // outer edge
+    textBoxWidth : 72,
     textBoxHeight : 200,
+
     radiuses:{
         data:0.54,
         // description distance from centre
-        title:0.54,
-        ring: 0.88
+        title:0.47,
+        // coloured ring
+        ring: 0.85
     }
 }
 
@@ -114,7 +117,7 @@ const bias = (
 
 
     // 2. D3.text-wrap
-    if (!d3.textwrap)
+    if (!textwrap)
     {
         console.error("D3.textwrap is NOT available", d3 )
         return { error:"Dependencies not met [d3-textwrap]" }
@@ -182,7 +185,7 @@ const bias = (
     // Create a <tspan> wrapped textbox using the plugin from
     // https://github.com/vijithassar/d3-textwrap
     // Thanks!
-    const wrap = d3.textwrap()
+    const wrap = textwrap()
         // set fixed size for boxes from options
         .bounds({height: options.textBoxHeight, width: options.textBoxWidth})
         // wrap with tspans in all browsers
@@ -305,20 +308,20 @@ const bias = (
         switch (item.depth)
         {
             case 1:
-                console.log("Title",item.data.name, {item, index, completeData, event: clickEvent})
+                // console.log("Title",item.data.name, {item, index, completeData, event: clickEvent})
                 group = "All"
                 family = item
                 break
 
             case 2:
-                console.log("Description",item.data.name, {item, index, completeData, event: clickEvent})
+                // console.log("Description",item.data.name, {item, index, completeData, event: clickEvent})
                 group = "All"
                 family = item.parent
                 break
 
             // case 3:
             default:
-                console.log("Trait",item.data.name, {item, index, completeData, event: clickEvent})
+                // console.log("Trait",item.data.name, {item, index, completeData, event: clickEvent})
                 group = item.data.name
                 family = item.parent.parent
         }
@@ -328,7 +331,7 @@ const bias = (
 
         // filter descendants
         const trimmed = dataFetchFromKey(loadedData, family.data.name)
-        console.error(trimmed, loadedData, family.data.name)
+        // console.error(trimmed, loadedData, family.data.name)
         redraw( trimmed, clickEvent.depth )
 
         // copy to clipboard...?
@@ -347,9 +350,9 @@ const bias = (
         //
         if (isTrunk)
         {
-            console.log("TRUNK!",event.type,event.path, {hasChildren, hasParent,event,item, index, completeData})
+             console.log("TRUNK!",event.type,event.path, {hasChildren, hasParent,event,item, index, completeData})
         }else{
-           // console.log("BRANCH!",event.type, event.path,{hasChildren, hasParent,event,item, index, completeData})
+            console.log("BRANCH!",event.type, event.path,{hasChildren, hasParent,event,item, index, completeData})
         }
         
         switch (event.type)
@@ -376,7 +379,7 @@ const bias = (
                 }else{
 
                     // outer nodes HAVE children, inner tree nodes do not
-                    const fills = event.path.find(element => element ? element.getAttribute("fill") : null )
+                    const fills = event.path.find(element => element && element.getAttribute ? element.getAttribute("fill") : null )
                     const col = fills ? fills.getAttribute("fill") : 'unset'                   
 
                     const parentData = item.parent
@@ -405,7 +408,7 @@ const bias = (
     // FIXME:
     const redraw = ( data, depth ) => {
 
-        console.error( {data, loadedData} )
+        // console.error( {data, loadedData} )
 
         // FIXME:
         // TODO:
@@ -429,9 +432,9 @@ const bias = (
         
         // convert data into a hierachy with children and parents
         // NB. you can filter this here to only show certain data sets...
-        const hierarchy = d3.hierarchy( data )
+        const dataHierarchy = hierarchy( data )
         // create a root data node from the tree and our main heirachy...
-        const dataTree = branch( hierarchy )
+        const dataTree = branch( dataHierarchy )
         // and create the heirachy that we will use to populate the data...
         const descendants = dataTree.descendants()
 
@@ -448,7 +451,7 @@ const bias = (
             quantityRatios.push( quantityAtDepths[q] )
         }
         const depthCounters = [0,0,0,0]
-        console.error( quantityRatios, "DRAW",{ depths, quantityAtDepth, quantityAtDepths}, {itemsAtDepth, data, depth, hierarchy, dataTree, descendants} )
+        // console.error( quantityRatios, "DRAW",{ depths, quantityAtDepth, quantityAtDepths}, {itemsAtDepth, data, depth, hierarchy, dataTree, descendants} )
                     
         
         // 
@@ -661,19 +664,22 @@ const bias = (
         // Funky blobs on the rim
         descriptions.append( "circle" )
             .attr( "class", "description-blob")
-            //.attr( "cy", "-12px")
+            // .attr( "cy", "-12px")
             .attr( "r", "12px" )
             .attr( "fill", colours )
             .attr( "stroke-width", "6px" )
 
         // and their associated descriptions
+        //.append( "g")
         elements.descriptions = descriptions.append( "text" )
             // centralise y approx
             // .attr("dy", function(d,i) {
             //     var upsideDown = d.x < 90 || d.x > 270;
             //     return !upsideDown ? "56px" : "-56px";
             // })
-            .attr("x", "20" )
+            // .attr( "x", options.textBoxWidth * 0.5 )//"4" )
+            .attr( "x", options.bubbleRadius + 4 )//"4" )
+            .attr( "y", "18" )
             //.attr("y", (d,i) => isTextUpsideDown(d) ? -26 : 26 )
             // .attr("y", (d,i) => isUpsideDown(d.x, d.y) ? -26 : 26 )
             //.attr("dx", options.textBoxWidth * 0.5)
@@ -683,19 +689,25 @@ const bias = (
             //.attr( "transform", (d,i) => `rotate(${ d.x + 90 }) translate(${-options.textBoxWidth/2})` )
 
             // 12 here is radius of blob translate(${isUpsideDown(d.x) ? -( options.textBoxWidth/2) :  ( options.textBoxWidth/2) })
-            .attr( "transform", (d,i) => `rotate( ${ d.x + 177 }) translate(12)` )
+            .attr( "transform", (d,i) => `rotate( ${ d.x + 172})` )
+            // .attr( "transform", (d,i) => `rotate( ${ d.x + 177 }) translate(12)` )
+           
+            // .attr( "transform", (d,i) =>   `rotate(${ !isUpsideDown(d.x) ? d.x + 3 : d.x + 183 }) 
             // .attr( "transform", (d,i) =>   `rotate(${ !isUpsideDown(d.x) ? d.x + 3 : d.x + 183 }) 
             //                                 translate(${isUpsideDown(d.x) ? -( options.textBoxWidth/2) :  ( options.textBoxWidth/2) })` )
             // // justify left or right depending on how rotated everything is
-            // .style( "text-anchor", function(d,i) {
-            //     // return "start"
-            //     // return "middle"
-            //     return d.x < 180 ? "start" : "end";
-            // })
+            .style( "text-anchor", (d,i) => {
+                 return "start"
+               // return "middle"
+                //return d.x < 180 ? "start" : "end";
+            })
             // set the text from the name of the JSON node
             .text( (t,i) => t.data.name )
             .call(wrap)
-            // text wrap but preserve positions!
+
+        // why is this rotating around???
+       // elements.descriptions.attr( "transform", (d,i) => `rotate( ${ d.x + 177 })` )
+        // text wrap but preserve positions!
             
         elements.descriptionButtons = descriptions
 
@@ -761,13 +773,15 @@ const bias = (
         return elements
     }
 
+    // External force that allows for the entire thing to be rotated
     const revolve = angle => {
 
         // rotate the main thing...
         // NB. SVG is UNITLESS so % won't work here
         elements.centredGroup.attr( "transform", `rotate(${options.angle}) translate(${centerX}, ${centerY})`)
         
-        elements.descriptions.attr( "transform", (d,i) => `rotate(${ d.x + options.angle + 90 }) translate(${-options.textBoxWidth/2})` )
+        // 
+        // elements.descriptions.attr( "transform", (d,i) => `rotate(${ d.x + options.angle + 90 }) translate(${-options.textBoxWidth/2})` )
 
         // TODO: also the main title flip vertically?
         // elements.title
@@ -788,14 +802,21 @@ const bias = (
         
         // 2. draw a bounding box
         elements.background = svg
-            .append("rect")
-                .attr( "x", 0)
-                .attr( "y", 0)
+            .append("circle")
+                .attr( "cx", width/2 )
+                .attr( "cy", height/2 )
                 .attr( "class", "wallpaper")
-                .attr( "width", width )
-                .attr( "height",height )
+                .attr( "r", width/2 )
                 .attr( "fill", "transparent" )
                 .on("click", onBackgroundClick)
+            // .append("rect")
+            //     .attr( "x", 0)
+            //     .attr( "y", 0)
+            //     .attr( "class", "wallpaper")
+            //     .attr( "width", width )
+            //     .attr( "height",height )
+            //     .attr( "fill", "transparent" )
+            //     .on("click", onBackgroundClick)
 
         // 4. Add a large visual title
         // the sub dvisions and descriptions are at
@@ -837,6 +858,7 @@ const bias = (
                 .attr( "transform", `rotate(${options.angle}) translate(${centerX}, ${centerY})`)
                 .attr( "class", "visualiser")
 
+        // NB. This is animated asa to set the text in cols we need it to be unrotate!!
 
         
         // Finally. Add a large visual title inside the visualiser
@@ -869,7 +891,7 @@ const bias = (
         return draw( data, level )
     }
 
-    console.log("Loading data from ", dataFile)
+    // console.log("Loading data from ", dataFile)
 
     // if the data file is an object...
 

@@ -1,131 +1,54 @@
 {
   "name": "cognition",
-  "description": "Cognition biases",
+  "description": "An interactive D3 web component about human cognitive biases",
   "homepage": "https://designerzen.com/biases",
   "version": "0.9.0",
   "author": "@designerzen",
   "license": "GPL-2.0",
   "private": false,
+  "packageManager": "pnpm@11.9.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/designerzen/biases"
   },
-  "browserslist": [
-    "> 0.25%"
-  ],
-  "targets": {
-    "app": {
-      "distDir": "./app",
-      "isLibrary": false,
-      "minify": false,
-      "sourceMap": false,
-      "engines": {
-        "browsers": "> 0.25%"
-      }
-    },
-    "pwa": {
-      "distDir": "./pwa",
-      "isLibrary": false,
-      "minify": true,
-      "sourceMap": false,
-      "engines": {
-        "browsers": "Edge 16"
-      }
-    },
-    "browser": {
-      "distDir": "./browser",
-      "isLibrary": true,
-      "minify": true,
-      "outputFormat": "global",
-      "engines": {
-        "browsers": "> 0.25%"
-      }
-    },
-    "library": {
-      "distDir": "./lib",
-      "isLibrary": true,
-      "minify": true,
-      "outputFormat": "global",
-      "engines": {
-        "browsers": "> 0.25%"
-      }
-    },
-    "webcomponent": {
-      "distDir": "./webcomponent",
-      "isLibrary": true,
-      "minify": true,
-      "outputFormat": "esmodule",
-      "sourceMap": false,
-      "engines": {
-        "browsers": "Edge 16"
-      }
-    }
-  },
   "keywords": [
     "visualisation",
     "infographic",
-    "d3"
+    "d3",
+    "web-component"
   ],
-  "bugs": {},
-  "devDependencies": {
-    "concurrently": "^5.2.0",
-    "gh-pages": "^0.12.0",
-    "http-server": "^0.9.0",
-    "parcel": "^2.0.0-beta.1",
-    "postcss-modules": "^3.2.0"
+  "browserslist": [
+    "> 0.25%"
+  ],
+  "scripts": {
+    "dev": "vite --mode source",
+    "dev:source": "vite --mode source",
+    "dev:source21": "vite --mode source21",
+    "start": "pnpm run dev",
+    "build": "pnpm run build:source",
+    "build:source": "vite build --mode source",
+    "build:source21": "vite build --mode source21",
+    "build:all": "pnpm run build:source && pnpm run build:source21",
+    "preview": "vite preview --mode source",
+    "preview:source": "vite preview --mode source",
+    "preview:source21": "vite preview --mode source21",
+    "test": "pnpm run build:all",
+    "revision": "pnpm version --patch --no-git-tag-version",
+    "revise": "pnpm run revision && node actions/revision.js",
+    "patch": "pnpm version --patch && node actions/revision.js",
+    "minor": "pnpm version --minor && node actions/revision.js",
+    "major": "pnpm version --major && node actions/revision.js",
+    "data": "node actions/data.js",
+    "browsers": "npx browserslist"
   },
   "dependencies": {
     "@webcomponents/webcomponentsjs": "^2.4.4",
     "d3": "^5.16.0",
+    "d3-selection": "1.4.2",
     "d3-textwrap": "^3.0.0"
   },
-  "scripts": {
-    "upgrader": "yarn upgrade-interactive",
-    "test": "http-server ./dist/browser -p 3000",
-    "test:app": "http-server ./app -p 3000",
-    "test:pwa": "http-server ./dist/pwa -p 3000",
-    "test:web": "yarn test",
-    "test:webcomponent": "http-server ./dist/webcomponent -p 3000",
-    "parcel": "parcel",
-    "data": "node data.js",
-    "browsers": "npx browserslist",
-    "deploy": "node actions/deploy.js",
-    "copy:app": "node actions/copy.js --dest ../dist/app",
-    "copy:pwa": "node actions/copy.js --dest ../dist/pwa",
-    "copy:web": "node actions/copy.js --dest ../dist/browser",
-    "copy:webcomponent": "node actions/copy.js --dest webcomponent",
-    "clean:app": "node actions/clean.js --dest ../dist/app",
-    "clean:pwa": "node actions/clean.js --dest ../dist/pwa",
-    "clean:web": "node actions/clean.js --dest ../dist/www",
-    "clean:webcomponent": "node actions/clean.js --dest ../dist/webcomponent",
-    "clean": "yarn clean:app && yarn clean:pwa && yarn clean:web",
-    "build:css": "parcel build ./source/cognition.scss",
-    "build:app": "parcel build ./source/index.html ./source/cognition.scss --target app",
-    "build:pwa": "parcel build ./source/pwa.html ./source/cognition.scss --target pwa",
-    "build:webapp": "parcel build ./source/index.html ./source/cognition.scss --target pwa",
-    "build:web": "parcel build ./source/index.html ./source/cognition.scss --target browser",
-    "build:library": "parcel build ./source/cognition.js ./source/cognition.scss --target library",
-    "build:webcomponent": "parcel build ./source/component.js ./source/cognition.scss --target webcomponent",
-    "build": "yarn build:app && yarn build:pwa && yarn build:webapp && yarn build:web && yarn build:library && yarn build:webcomponent",
-    "profile": "parcel build ./source/index.html ./source/cognition.scss --no-source-maps --profile",
-    "compile:android": "npx cap copy android",
-    "compile:ios": "npx cap copy ios",
-    "run:ios": "npx cap open ios",
-    "run:android": "npx cap open android",
-    "assemble:app": "yarn clean:app && concurrently \"yarn copy:app\" \"yarn build:app\"",
-    "assemble:pwa": "yarn clean:pwa && concurrently \"yarn copy:pwa\" \"yarn build:pwa\"",
-    "assemble:web": "yarn clean:web && concurrently \"yarn copy:web\" \"yarn build:web\"",
-    "assemble:webcomponent": "yarn clean:webcomponent && concurrently \"yarn copy:webcomponent\" \"yarn build:webcomponent\"",
-    "assemble": "yarn assemble:app && yarn assemble:pwa && yarn assemble:web && yarn assemble:webcomponent",
-    "analyse:app": "BUNDLE_BUDDY=1 parcel build ./source/index.html --dist-dir ./app/",
-    "analyse:pwa": "BUNDLE_BUDDY=1 parcel build ./source/pwa.html --dist-dir ./pwa/",
-    "analyse:web": "BUNDLE_BUDDY=1 parcel build ./source/index.html --dist-dir ./www/",
-    "analyse:webcomponent": "BUNDLE_BUDDY=1 parcel build ./source/component.js --dist-dir ./webcomponent/ --no-source-maps",
-    "serve": "parcel serve ./source/index.html ./source/cognition.scss -p 2000",
-    "serve:pwa": "parcel serve ./source/pwa.html ./source/cognition.scss --target pwa --no-hmr",
-    "watch:component": "parcel watch ./source/component.js --dist-dir ./source/es5/",
-    "watch": "parcel watch ./source/index.html",
-    "start": "concurrently \"yarn watch\" \"yarn serve\"",
-    "builder": "parcel build ./source/index.js --dist-dir ./build/"
+  "devDependencies": {
+    "sass": "^1.101.3",
+    "vite": "^8.1.5"
   }
 }

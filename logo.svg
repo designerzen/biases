@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;">
+    <g transform="matrix(1.106,0,0,1.34873,33.4669,-137.578)">
+        <path d="M637.344,288.575C646.552,288.575 655.276,291.96 661.115,297.799C695.017,331.701 812.165,448.849 839.298,475.982C842.578,479.262 842.578,483.985 839.298,487.265C807.482,519.082 651.891,674.673 651.891,674.673L57.582,674.673C48.564,674.673 39.916,671.091 33.54,664.715C27.164,658.338 23.582,649.69 23.582,640.673L23.582,324.946C23.582,315.3 27.414,306.049 34.235,299.228C41.056,292.407 50.307,288.575 59.953,288.575L637.344,288.575Z" style="fill:rgb(235,235,235);stroke:black;stroke-width:30.41px;"/>
+    </g>
+    <g transform="matrix(4.88851,0,0,8.96034,-1536.4,-5402.42)">
+        <g id="Layer1">
+            <text x="334.049px" y="681.068px" style="font-family:'JetBrainsMono-Bold', 'JetBrains Mono', monospace;font-weight:700;font-size:57.54px;">BIAS</text>
+        </g>
+    </g>
+</svg>

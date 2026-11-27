@@ -1,0 +1,357 @@
+/* @import url('https://fonts.googleapis.com/css?family=Noto+Sans|Noto+Serif:400,400i,700,700i'); */
+
+@import url('https://fonts.googleapis.com/css2?family=Vollkorn:ital,wght@0,400;0,600;1,600&display=swap');
+
+:host,
+.human-biases
+{
+    --shadow:black;
+    --background:white;
+    --foreground:black;
+    --links:black;
+    --col-hover:orange;
+    --opacity:0.6;
+    --padding:12px;
+    position: relative;
+    color:var(--foreground);
+    background-color: var(--background);
+}
+
+a{
+    color:var(--links, red);
+}
+
+.controls{
+    position: absolute;
+    top:0;
+    right:0;
+}
+
+#errors{
+    display: none;
+    position:fixed;
+    top:var(--padding);
+    left:var(--padding);
+    right:var(--padding);
+    height:calc(100vh - 2 * var(--padding));
+    background:red;
+    z-index:1;
+    font-size:200%;
+}
+
+#errors.visible{
+    display: block;
+}
+
+
+:host header,
+.human-biases header{
+    position: absolute;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    pointer-events: none;
+}
+.human-biases header h3,
+.human-biases header h4{
+   
+}
+
+:host header::before,
+.human-biases header::before{
+    content: '';
+    display:block;
+    height:0;
+    /* width:100%;
+    padding-bottom:100%; */
+    height:calc(100% - 12%);
+    border-radius: 99999px;
+    shape-outside: circle(50%);
+    /*background-color:rgba(0,0,0,0.5) ;*/
+    
+    width: 100%;
+    max-width: calc(50% + 270px);
+    border: 10% solid red;
+    box-sizing: border-box;
+    margin:6% auto;
+    float:right;
+}
+
+.wallpaper{
+    fill:transparent;
+}
+
+svg.biases{
+    --size:0;
+    --rotation:0;/* Handled via JS now ? 283; */
+    --oversize:1024px;
+	-webkit-align-items: center;
+	-ms-flex-align: center;
+	align-items: center;
+	display: flex;
+    margin: auto;
+    box-sizing: border-box;
+    width:calc(100vmin + var(--oversize) * var(--size));
+    height:calc(100vmin + var(--oversize) * var(--size));
+    background-color: var(--background);
+}
+
+.visualiser{
+    /* slow slow slow so try to speed up */
+    will-change: transform;
+    transition:transform 45ms ease-out;
+    transform-origin: center center;
+    /* transform:rotate( calc(1deg * var(--rotation) ) ) translate(50%, 50%) translateZ(0); */
+}
+
+/* texts */
+text {
+    font-size: 6px;
+    transition:fill 400ms ease-out;
+    user-select:none;
+    text-shadow: 0 1px 0 var(--shadow), 0 -1px 0 var(--shadow), 1px 0 0 var(--shadow), -1px 0 0 var(--shadow);
+}
+
+h1,h2,h3,h4,h5,h6,
+.heading, .subheading, .title{
+    font-family: 'Vollkorn', 'Noto Serif', serif;
+    font-weight: 600;
+}
+
+.heading{
+    font-size: 18px;
+    text-transform: capitalize;
+}
+.subheading{
+    font-size: 1rem;
+    font-style:italic;
+}
+.title{
+    font-size: 2rem;
+    text-transform: capitalize;
+    letter-spacing: 0.1em;
+    fill:var(--foreground);
+
+
+    background:var(--color);
+}
+
+.trait{
+    font-size: 7px;
+    letter-spacing: 0.1em;
+}
+.description{
+    max-width: 20ch;
+    font-weight: 700;
+    width:5em;
+}
+.legend{
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.description-ring{
+    /*stroke: #03163C;*/
+    stroke-opacity: var(--opacity);
+    stroke-width: 4px;
+    stroke:var(--foreground);
+}
+
+.node{
+    cursor: pointer;
+}
+
+/* circles */
+.node .blob {
+    /*fill: #999;*/
+    opacity:var(--opacity);
+    transition: opacity 400ms ease-out, 
+                fill 400ms ease-out;
+}
+
+/* The lines that join one node to the next */
+.node .connection {
+    fill: none;
+    /*stroke: #03163C;*/
+    stroke-opacity:var(--opacity);
+    stroke-width: 1px;
+    transition: stroke 200ms ease-out, 
+                stroke-opacity 90ms ease-out,
+                stroke-width 40ms ease-out;
+}
+
+/* Outer rim blobs */
+.description-blob{
+    stroke:var(--background);
+    transition: transform 200ms ease-out, 
+                stroke 200ms ease-out;
+}
+
+/* This is the outer text fill:var(--foreground); */
+.description text{
+    
+    /* transform-origin: 50% 50%; */
+    /* transform:translate(-50%,-50%) rotate(calc(-1deg * var(--rotation) )) ; */
+}
+
+
+/* Use CSS text - set via component */
+:host.text-css svg > text,
+.human-biases.text-css svg > text{
+    display:none;
+}
+
+:host.text-svg header,
+.human-biases.text-svg header{
+    display:none;
+}
+
+/* The very centre dot! */
+.blob.circle-0{
+    /* r:8;
+    fill:pink; */
+    pointer-events: none;
+    opacity:1;
+}
+
+.information{
+    padding:30px;
+}
+
+
+
+/* 
+g:hover{
+    outline:4px solid yellow;
+}
+
+g:focus{
+    outline:4px solid pink;
+} 
+
+.node:focus{
+    outline:none;
+}*/
+/* Hover states for the mouse overs
+.node:hover{
+    
+}
+
+.node:hover text{
+    fill:#000;
+}
+.node:hover .trait{
+    fill:#000;
+}
+*/
+.node:hover .blob{
+    /*fill: #056F57;*/
+    opacity: 1;
+}
+/* 
+.node:hover .connection {
+    stroke-opacity: 1;
+    stroke-width: 2px;
+} */
+
+g.endpoint:hover .description-blob,
+g.endpoint:focus .description-blob{
+    
+    transform:scale(2);
+}
+
+g.endpoint:hover text,
+g.endpoint:focus text{
+/*     
+    stroke:yellow;
+    transform:scale(2); */
+    fill:var(--foreground);
+    outline:2px solid var(--col-hover);
+}
+/*
+.endpoint:hover{
+    stroke:palegoldenrod;
+}
+
+.endpoint:hover + path{
+    stroke:palegoldenrod;
+}
+
+.node:focus .blob,
+.node:focus .trait,
+.node:focus path{
+    stroke:red;
+}
+*/
+/* 
+To allow us to connect two dom elements on the same thread 
+We need to do this for *all* data-tree ids :( 
+Can we use the space hack?
+*/
+[data-tree="24"] path,
+[data-tree="24"] ~ [data-tree="24"] path{
+    /* color:var(--foreground);
+    stroke:var(--foreground); */
+}
+
+[data-tree="24"]:hover path,
+[data-tree="24"]:hover ~ [data-tree="24"] path{
+    /* color:var(--col-hover);
+    stroke:var(--col-hover); */
+    stroke-opacity: 1;
+    stroke-width: 20px;
+}
+
+/* Dark theme! */
+@media (prefers-color-scheme: dark) {
+
+    :host,
+    .human-biases{
+        --shadow:black;
+        --background:black;
+        --foreground:white;
+        --links:white;
+        --opacity:1;
+    }
+
+    text{
+        
+    }
+}
+
+
+/* WIKI Media */
+.noprint,
+.navbox,
+.ambox,
+.mw-editsection{
+    display: none;
+}
+
+.thumb .tleft{
+    float:left;
+}
+.thumb .tright{
+    float:right;
+}
+
+
+/* UI */
+button{
+    -webkit-appearance: none;
+    color:var(--background);
+    border:2px solid var(--background);
+    border-radius:2px;
+    background:var(--foreground);
+}
+
+fieldset{
+    border:2px solid var(--foreground);
+    padding:4px;
+    background:var(--background);
+}
+
+fieldset.rotate{
+    display:none;
+}
