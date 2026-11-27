@@ -30,6 +30,9 @@ export default defineConfig(({ mode }) => {
     root,
     base: "./",
     publicDir: false,
+    optimizeDeps: {
+      entries: [path.join(root, "index.html")],
+    },
     plugins: [copyRuntimeData(root, outDir)],
     build: {
       outDir,

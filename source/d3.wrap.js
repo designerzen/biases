@@ -1,8 +1,4 @@
-(function (global, factory) {
-    typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports, require('d3-selection')) :
-    typeof define === 'function' && define.amd ? define(['exports', 'd3-selection'], factory) :
-    (factory((global.d3 = global.d3 || {}),global.d3));
-}(this, function (exports,d3Selection) { 'use strict';
+import * as d3Selection from "d3-selection"
 
     var method;
     var verify_bounds;
@@ -190,12 +186,5 @@
         return wrapper;
     };
 
-    var textwrap$1 = textwrap;
 
-    exports.selection = d3Selection.selection;
-    exports.select = d3Selection.select;
-    exports.textwrap = textwrap$1;
-
-    Object.defineProperty(exports, '__esModule', { value: true });
-
-}));
+export { textwrap }

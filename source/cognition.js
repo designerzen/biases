@@ -125,8 +125,9 @@ const bias = (
 
 
     // overwritable via externally accessible methods
-    let onTrait = e => console.error("ontraits", e)
-    let onDescription = e => console.error("onDescription",e )
+    let onTrait = () => {}
+    let onNavigate = () => {}
+    let onDescription = () => {}
 
     // if no options are supplied, it uses defaultOptions
     // if some options are supplied, here we overwrite defaults
@@ -300,108 +301,56 @@ const bias = (
 
     // Background has been clicked which is the equivalent
     // of reloading the page
-    const onBackgroundClick = (item, index, completeData) => redraw( loadedData )
+    let currentPath = []
 
-    // Click event
-    const onClick = (item, index, completeData, clickEvent) => {
-        let group, family
-        switch (item.depth)
-        {
-            case 1:
-                // console.log("Title",item.data.name, {item, index, completeData, event: clickEvent})
-                group = "All"
-                family = item
-                break
-
-            case 2:
-                // console.log("Description",item.data.name, {item, index, completeData, event: clickEvent})
-                group = "All"
-                family = item.parent
-                break
-
-            // case 3:
-            default:
-                // console.log("Trait",item.data.name, {item, index, completeData, event: clickEvent})
-                group = item.data.name
-                family = item.parent.parent
+    const navigate = (path = [], notify = true) => {
+        let data = loadedData
+        if (path.length) {
+            const category = loadedData.children.find(item => item.name === path[0])
+            if (!category) return
+            let branch = category
+            if (path[1]) {
+                const group = category.children.find(item => item.name === path[1])
+                if (!group) return
+                branch = { ...category, children: [group] }
+            }
+            data = { ...loadedData, children: [branch] }
         }
-
-        // redraw...
-        //console.error(item.depth, family.data.name, group, family );
-
-        // filter descendants
-        const trimmed = dataFetchFromKey(loadedData, family.data.name)
-        // console.error(trimmed, loadedData, family.data.name)
-        redraw( trimmed, clickEvent.depth )
-
-        // copy to clipboard...?
-        //selectAndCopyText();
+        currentPath = [...path]
+        svg.attr("data-focus-depth", path.length)
+        redraw(data, level)
+        setName(path.at(-1) || "Biases")
+        if (notify) onNavigate([...currentPath])
     }
 
+    const onBackgroundClick = () => {
+        if (currentPath.length) navigate(currentPath.slice(0, -1))
+    }
 
-    const onEvent = (item, index, completeData) => {
-        
-        // d3.event is global!?!?!
-        
-        const hasChildren = item.hasOwnProperty("children")
-        const hasParent = item.hasOwnProperty("parent")
-        const isTrunk = hasChildren
-        
-        //
-        if (isTrunk)
-        {
-             console.log("TRUNK!",event.type,event.path, {hasChildren, hasParent,event,item, index, completeData})
-        }else{
-            console.log("BRANCH!",event.type, event.path,{hasChildren, hasParent,event,item, index, completeData})
+    const onEvent = (item) => {
+        if (!item.depth) return
+        const type = event.type
+        const activate = type === "click" || (type === "keydown" && ["Enter", " "].includes(event.key))
+        if (type === "keydown" && !activate) return
+        if (activate) {
+            event.preventDefault()
+            event.stopPropagation()
+            if (item.children) {
+                const path = item.ancestors().reverse().slice(1).map(node => node.data.name)
+                navigate(path)
+            } else {
+                onTrait({ type: "click", parentData: item.parent, item })
+            }
+            return
         }
-        
-        switch (event.type)
-        {
-            case "click":
-                
-                setName( item.data.name )
-                // hmm TODO: isTrunk?
-                onClick(item, index, completeData, event)
-                break
-
-            case "mouseover":
-            case "focus":
-               
-                // update title...
-                if (isTrunk)
-                {
-                    elements.heading.text( item.data.name )
-                    // show quantity of biases
-                    elements.subheading.text( item.children.length + '' +  item.data.name )
-                    elements.accessibility.text( item.data.name )
-                    onDescription({type:event.type, item})
-
-                }else{
-
-                    // outer nodes HAVE children, inner tree nodes do not
-                    const fills = event.path.find(element => element && element.getAttribute ? element.getAttribute("fill") : null )
-                    const col = fills ? fills.getAttribute("fill") : 'unset'                   
-
-                    const parentData = item.parent
-                    elements.heading.text( parentData.data.name )
-                    elements.subheading.text( item.data.name )//.call(wrap)
-                    elements.accessibility.text( item.data.name )
-
-                    // set
-                    setName(item.data.name, col)
-                    onTrait({type:event.type, parentData,item})
-                }
-                break
-
-            case "blur":
-            case "mouseout":
-                // reset titles
-                elements.heading.text( loadedData.name )
-                elements.subheading.text( loadedData.name )
-                elements.accessibility.text( title )
-                
-                setName( title )
-                break
+        if (type === "mouseover" || type === "focus") {
+            elements.heading.text(item.data.name)
+            if (item.children) {
+                onDescription({ type, item })
+            } else {
+                setName(item.data.name)
+                onTrait({ type, parentData: item.parent, item })
+            }
         }
     }
 
@@ -418,7 +367,7 @@ const bias = (
         elements.heading.text( data.name )
 
         // remove existing elements
-        elements.centredGroup.selectAll(".node").remove()
+        elements.centredGroup.selectAll(".node, .description-ring, .legend").remove()
 
         // rotate descriptions?
         //descriptions.append( "text" ).attr( "transform", (d,i) => `rotate(${options.angle})` )
@@ -512,7 +461,10 @@ const bias = (
                 } )
                 //.attr( "data-id", (item, index, completeData) => item.data.name )
                 .attr( "data-tree", (item, index, completeData) => item.children ? index : parents[item.parent.data.name] )
-                .on("click mouseover mouseout focus", onEvent)
+                .attr("tabindex", item => item.depth ? 0 : null)
+                .attr("role", item => item.depth ? "button" : null)
+                .attr("aria-label", item => `${item.children ? "Explore" : "Read about"} ${item.data.name}`)
+                .on("click mouseover focus keydown", onEvent)
 
         // put a group in the node group
         const nodes = groups
@@ -778,7 +730,7 @@ const bias = (
 
         // rotate the main thing...
         // NB. SVG is UNITLESS so % won't work here
-        elements.centredGroup.attr( "transform", `rotate(${options.angle}) translate(${centerX}, ${centerY})`)
+        elements.centredGroup.attr( "transform", `translate(${centerX}, ${centerY}) rotate(${angle})`)
         
         // 
         // elements.descriptions.attr( "transform", (d,i) => `rotate(${ d.x + options.angle + 90 }) translate(${-options.textBoxWidth/2})` )
@@ -855,7 +807,7 @@ const bias = (
         elements.centredGroup = svg
             .append("g")
                 // NB. SVG is UNITLESS so % won't work here
-                .attr( "transform", `rotate(${options.angle}) translate(${centerX}, ${centerY})`)
+                .attr( "transform", `translate(${centerX}, ${centerY}) rotate(${options.angle})`)
                 .attr( "class", "visualiser")
 
         // NB. This is animated asa to set the text in cols we need it to be unrotate!!
@@ -911,6 +863,9 @@ const bias = (
         loadPromise:loading,
         setTraitCallback: cb => onTrait = cb,
         setDescriptionCallback: cb => onDescription = cb,
+        setNavigationCallback: cb => onNavigate = cb,
+        navigate,
+        getData: () => loadedData,
         revolve:revolve
     }
 }
