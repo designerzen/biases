@@ -44,6 +44,16 @@ The included `index.html` in either source folder is a working example.
 
 ## Deployment
 
+### Cloudflare Pages
+
+Configure the production branch as `master`, leave the root directory at the repository root, set the build command to `npm run build`, and set the build output directory to `dist/source`.
+
+Deploy the latest commit on `master`. Commit `56fe506` predates the build scripts and fails with `Missing script: "build"`; deploying that old commit again will produce the same error.
+
+For the alternate source tree, use `npm run build:source21` with output directory `dist/source21`.
+
+### GitHub Pages
+
 GitHub Actions builds and deploys the site to GitHub Pages whenever a commit is pushed to `master`. A deployment can also be started manually from the repository's **Actions** tab. The workflow uses GitHub's Pages artifact and deployment actions; generated files are not committed to a publishing branch.
 
 In the repository's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**.

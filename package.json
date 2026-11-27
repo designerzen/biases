@@ -25,7 +25,7 @@
     "dev:source": "vite --mode source",
     "dev:source21": "vite --mode source21",
     "start": "pnpm run dev",
-    "build": "pnpm run build:source",
+    "build": "vite build --mode source",
     "build:source": "vite build --mode source",
     "build:source21": "vite build --mode source21",
     "build:all": "pnpm run build:source && pnpm run build:source21",
