@@ -611,12 +611,9 @@ Can we use the space hack?
     stroke:var(--foreground); */
 }
 
-[data-tree="24"]:hover path,
-[data-tree="24"]:hover ~ [data-tree="24"] path{
-    /* color:var(--col-hover);
-    stroke:var(--col-hover); */
+.node .connection.linked{
     stroke-opacity: 1;
-    stroke-width: 20px;
+    stroke-width: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

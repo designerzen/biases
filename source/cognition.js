@@ -356,6 +356,17 @@ const bias = (
         }
     }
 
+    // Light up every line attached to a node: up to the root and down to its leaves
+    const highlightLinks = (item) => {
+        if (!item.depth || !elements.connections) return
+        const linked = new Set([...item.ancestors(), ...item.descendants()])
+        elements.connections.classed("linked", node => linked.has(node))
+    }
+
+    const clearLinks = () => {
+        if (elements.connections) elements.connections.classed("linked", false)
+    }
+
     // FIXME:
     const redraw = ( data, depth ) => {
 
@@ -468,6 +479,8 @@ const bias = (
                 .attr("aria-label", item => `${item.children ? "Explore" : "Read about"} ${item.data.name}`)
                 .attr("data-name", item => item.data.name)
                 .on("click mouseover focus keydown", onEvent)
+                .on("mouseover focus", highlightLinks)
+                .on("mouseout blur", clearLinks)
 
         // put a group in the node group
         const nodes = groups
