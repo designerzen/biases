@@ -57,6 +57,15 @@ template.innerHTML = `
     </header>
     <svg id="biases" class="biases" width="860" height="860" aria-label="Cognitive biases. Select a category to explore, or a bias to read about it."></svg>
   </section>
+  <div id="search" role="search">
+    <button id="search-toggle" type="button" aria-label="Search biases" aria-expanded="false" aria-controls="search-panel" title="Search ( / )">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+    </button>
+    <div id="search-panel" hidden>
+      <input id="search-input" type="search" placeholder="Find a bias…" aria-label="Find a bias" autocomplete="off" spellcheck="false">
+      <ol id="search-results"></ol>
+    </div>
+  </div>
   <article id="learn-more" class="information" aria-labelledby="article-title" hidden>
     <h2 id="article-title" tabindex="-1"></h2>
     <div id="article-body" aria-live="polite"></div>
@@ -96,7 +105,32 @@ class Biases extends HTMLElement {
       this.shadowRoot.getElementById(decodeURIComponent(link.hash.slice(1)))?.scrollIntoView({ block: "start" })
     }, { signal })
     window.addEventListener("keydown", event => {
-      if (event.key === "Escape" && this.location.length) this.go(this.location.slice(0, -1))
+      const typing = event.composedPath()[0]?.matches?.("input, textarea, [contenteditable]")
+      if (event.key === "Escape" && this.searching) this.toggleSearch(false)
+      else if (event.key === "Escape" && this.location.length) this.go(this.location.slice(0, -1))
+      else if (event.key === "/" && !typing) {
+        event.preventDefault()
+        this.toggleSearch(true)
+      }
+    }, { signal })
+    window.addEventListener("pointerdown", event => {
+      if (this.searching && !event.composedPath().includes(this.$("#search"))) this.toggleSearch(false, false)
+    }, { signal })
+    this.$("#search-toggle").addEventListener("click", () => this.toggleSearch(!this.searching), { signal })
+    this.$("#search-input").addEventListener("input", () => this.search(), { signal })
+    this.$("#search").addEventListener("keydown", event => {
+      const links = [...this.shadowRoot.querySelectorAll("#search-results a")]
+      const index = links.indexOf(this.shadowRoot.activeElement)
+      if (event.key === "Enter" && index < 0 && links.length) links[0].click()
+      else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault()
+        const next = index + (event.key === "ArrowDown" ? 1 : -1)
+        if (next < 0) this.$("#search-input").focus()
+        else links[Math.min(next, links.length - 1)]?.focus()
+      }
+    }, { signal })
+    this.$("#search-results").addEventListener("click", event => {
+      if (event.target.closest("a")) this.toggleSearch(false, false)
     }, { signal })
     this.initialise()
   }
@@ -136,6 +170,8 @@ class Biases extends HTMLElement {
         else this.describe(item.data.name, `${biases(count(item.data, 2))} · select to explore`)
         this.emit(EVENT_DESCRIPTION, detail)
       })
+      this.entries = this.infographic.getData().children.flatMap(category => category.children.flatMap(group =>
+        group.children.map(bias => ({ name: bias.name, path: [category.name, group.name, bias.name] }))))
       this.route()
       this.emit(EVENT_AVAILABLE, options)
     } catch (error) {
@@ -222,6 +258,47 @@ class Biases extends HTMLElement {
     })
     trail.append(back, crumbs)
     this.$("#article-up").href = back.href
+  }
+
+  get searching() {
+    return !this.$("#search-panel").hidden
+  }
+
+  toggleSearch(open, restoreFocus = true) {
+    this.$("#search-panel").hidden = !open
+    this.$("#search-toggle").setAttribute("aria-expanded", open)
+    if (open) {
+      this.$("#search-input").focus()
+      this.$("#search-input").select()
+    } else if (restoreFocus) this.$("#search-toggle").focus()
+  }
+
+  search() {
+    const query = this.$("#search-input").value.trim().toLowerCase()
+    const results = this.$("#search-results")
+    results.replaceChildren()
+    if (!query || !this.entries) return
+    const matches = this.entries
+      .filter(entry => entry.name.toLowerCase().includes(query))
+      .sort((a, b) => a.name.toLowerCase().startsWith(query) ? (b.name.toLowerCase().startsWith(query) ? 0 : -1) : (b.name.toLowerCase().startsWith(query) ? 1 : 0))
+      .slice(0, 12)
+    for (const { name, path } of matches) {
+      const item = document.createElement("li")
+      const link = document.createElement("a")
+      link.href = toHash(path)
+      link.textContent = name
+      const category = document.createElement("small")
+      category.textContent = path[0]
+      link.append(category)
+      item.append(link)
+      results.append(item)
+    }
+    if (!matches.length) {
+      const item = document.createElement("li")
+      item.className = "empty"
+      item.textContent = "No biases match"
+      results.append(item)
+    }
   }
 
   // Headline for whatever is hovered, falling back to where we are
