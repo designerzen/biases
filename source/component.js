@@ -28,19 +28,8 @@ const biases = quantity => `${quantity} ${quantity === 1 ? "bias" : "biases"}`
 async function readArticle(name) {
   const response = await lookUp(name)
   if (!response.ok) throw new Error("Article unavailable")
-  let data = await response.json()
-  const parsed = new DOMParser().parseFromString(data.text, "text/html")
-  const redirect = parsed.querySelector(".redirectText a[href]")
-  if (redirect) {
-    const title = decodeURIComponent(new URL(redirect.href).pathname.split("/wiki/")[1] || "")
-    if (title && !title.includes("/")) {
-      const destination = await fetch(`./data/${encodeURIComponent(title)}.json`)
-      if (destination.ok) {
-        const raw = await destination.json()
-        if (raw.parse?.text?.["*"]) data = { title: raw.parse.title, text: raw.parse.text["*"] }
-      }
-    }
-  }
+  const data = await response.json()
+  if (!data.text?.trim()) throw new Error("Article unavailable")
   return data
 }
 
@@ -327,6 +316,7 @@ class Biases extends HTMLElement {
     try {
       const data = await readArticle(name)
       if (id !== this.requestId) return
+      this.$("#wikipedia").href = data.source || `https://en.wikipedia.org/wiki/${encodeURIComponent(data.title.replace(/ /g, "_"))}`
       const content = new DOMParser().parseFromString(data.text, "text/html")
       content.querySelectorAll("script, style, iframe, object, embed, form").forEach(node => node.remove())
       for (const node of content.body.querySelectorAll("*")) {

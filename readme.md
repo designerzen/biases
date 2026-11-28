@@ -30,6 +30,12 @@ pnpm test
 
 Vite writes the selected build directly to `dist/`, replacing the previous build. Runtime bias data is copied into `dist/data/` automatically.
 
+## Offline articles
+
+Articles are stored under stable chart labels in each source tree's `data/` folder. Run `pnpm data` to repair missing articles and redirect stubs in both trees. The downloader follows Wikipedia redirects and preserves the canonical title, revision and source URL. Known spelling differences and related articles for labels without a standalone Wikipedia page are recorded in `actions/article-aliases.json`.
+
+Run `pnpm data:check` for an offline audit of every chart leaf. This also runs as part of `pnpm test`, so missing articles and unresolved redirects fail validation. To refresh every cached article from Wikipedia, run `pnpm data --refresh`.
+
 ## Using the web component
 
 Import `component.js`, then add the custom element to the page:
