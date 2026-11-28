@@ -277,7 +277,7 @@ const bias = (
         const scale = 32
         const length = name.length
         // the longer the word the smaller the font size
-        const fontSize = length > range ? scale + range - length : scale
+        const fontSize = length > range ? Math.max(14, scale + range - length) : scale
         
         // the longer the word, the shorter the letter spacing...
         const letterSpacing = length < range ? range - length : 0
@@ -302,6 +302,7 @@ const bias = (
     // Background has been clicked which is the equivalent
     // of reloading the page
     let currentPath = []
+    let currentTitle = "Biases"
 
     const navigate = (path = [], notify = true) => {
         let data = loadedData
@@ -319,7 +320,8 @@ const bias = (
         currentPath = [...path]
         svg.attr("data-focus-depth", path.length)
         redraw(data, level)
-        setName(path.at(-1) || "Biases")
+        currentTitle = path[0] || "Biases"
+        setName(currentTitle)
         if (notify) onNavigate([...currentPath])
     }
 
@@ -464,6 +466,7 @@ const bias = (
                 .attr("tabindex", item => item.depth ? 0 : null)
                 .attr("role", item => item.depth ? "button" : null)
                 .attr("aria-label", item => `${item.children ? "Explore" : "Read about"} ${item.data.name}`)
+                .attr("data-name", item => item.data.name)
                 .on("click mouseover focus keydown", onEvent)
 
         // put a group in the node group
@@ -549,6 +552,14 @@ const bias = (
             // .attr( "r", (d,i) => d.children ? "1px" : nodeRadius )
 
         
+        // the branching points are tiny so give them a larger invisible hit area
+        nodes
+            .filter( item => item.depth && item.children )
+            .insert( "circle", ":first-child" )
+            .attr( "class", "hit" )
+            .attr( "r", item => item.depth === 1 ? 18 : 10 )
+            .attr( "fill", "transparent" )
+
         // add some traits to the end of the lines :)
         const traits = nodes
             // ensure we are only drawing traits...
@@ -770,6 +781,9 @@ const bias = (
             //     .attr( "fill", "transparent" )
             //     .on("click", onBackgroundClick)
 
+        // restore the centre title once the pointer leaves the chart
+        svg.on("mouseleave", () => setName(currentTitle))
+
         // 4. Add a large visual title
         // the sub dvisions and descriptions are at
         // data.children[0].children[0].name;
@@ -865,6 +879,7 @@ const bias = (
         setDescriptionCallback: cb => onDescription = cb,
         setNavigationCallback: cb => onNavigate = cb,
         navigate,
+        getPath: () => [...currentPath],
         getData: () => loadedData,
         revolve:revolve
     }
